@@ -24,7 +24,7 @@ export const PROVIDERS = [
     id: 15,
     name: 'Hulu',
     otakuName: 'Hulu',
-    logo: 'https://api.iconify.design/simple-icons:hulu.svg?color=%231ce783&width=120',
+    logo: '/hulu.svg',
     invert: false
   },
   {
