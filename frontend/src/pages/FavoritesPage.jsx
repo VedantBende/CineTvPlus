@@ -10,7 +10,7 @@ import useLiquidPill from '../hooks/useLiquidPill';
 import usePageMeta from '../hooks/usePageMeta';
 
 function FavoritesPage() {
-  usePageMeta('My List — CineTv+', { robots: 'noindex, nofollow' });
+  usePageMeta('My List - CineTv+', { robots: 'noindex, nofollow' });
   const { getToken } = useAuth();
   const { isSignedIn } = useUser();
   const navigate = useNavigate();

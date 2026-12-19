@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 const MEDIA_QUERY = '(prefers-reduced-motion: reduce)';
+const DEFAULT_TITLE = 'CineTv+ - Stream Movies & TV Shows';
 
 export function usePageMeta(title, { description, robots } = {}) {
   useEffect(() => {
@@ -29,6 +30,9 @@ export function usePageMeta(title, { description, robots } = {}) {
       const existing = document.querySelector('meta[name="robots"]');
       if (existing) existing.setAttribute('content', 'index, follow');
     }
+    return () => {
+      document.title = DEFAULT_TITLE;
+    };
   }, [title, description, robots]);
 }
 
