@@ -1,104 +1,173 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-function EpisodeSelector({ seasons, currentSeason, currentEpisode, onEpisodeChange }) {
-  // Filter out specials (season 0) and sort by season number
-  const validSeasons = useMemo(() => {
-    if (!seasons || !Array.isArray(seasons)) return [];
-    return seasons
-      .filter(s => s.season_number > 0)
-      .sort((a, b) => a.season_number - b.season_number);
-  }, [seasons]);
+function LiquidDropdown({ label, value, options, onChange }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [openUp, setOpenUp] = useState(true);
+  const containerRef = useRef(null);
+  const listRef = useRef(null);
+  const activeOptionRef = useRef(null);
 
-  // Get episode count for the current season
-  const episodeCount = useMemo(() => {
-    const season = validSeasons.find(s => s.season_number === currentSeason);
-    return season?.episode_count || 1;
-  }, [validSeasons, currentSeason]);
+  const selectedOption = options.find((opt) => opt.value === value) || options[0];
 
-  if (validSeasons.length === 0) return null;
+  useEffect(() => {
+    if (!isOpen) return undefined;
 
-  const handleSeasonChange = (e) => {
-    const newSeason = parseInt(e.target.value, 10);
-    onEpisodeChange(newSeason, 1); // Reset to episode 1
-  };
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setIsOpen(false);
+      }
+    };
 
-  const handleEpisodeChange = (e) => {
-    const newEpisode = parseInt(e.target.value, 10);
-    onEpisodeChange(currentSeason, newEpisode);
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen && activeOptionRef.current) {
+      activeOptionRef.current.scrollIntoView({ block: 'nearest' });
+    }
+  }, [isOpen]);
+
+  const handleToggle = () => {
+    if (!isOpen && containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      setOpenUp(spaceBelow < 240 && spaceAbove > spaceBelow);
+    }
+    setIsOpen((prev) => !prev);
   };
 
   return (
-    <div className="flex items-center justify-center gap-2 sm:gap-3 mt-2.5 sm:mt-3 px-1 animate-episode-fade">
-      {/* Season Dropdown */}
-      <div className="relative">
-        <select
-          value={currentSeason}
-          onChange={handleSeasonChange}
-          className="
-            appearance-none bg-zinc-800/90 text-white text-xs sm:text-sm
-            pl-3 pr-7 py-1.5 sm:pl-4 sm:pr-8 sm:py-2
-            rounded-md border border-zinc-700/60
-            focus:outline-none focus:border-red-500/60 focus:ring-1 focus:ring-red-500/30
-            transition-all duration-200 cursor-pointer
-            hover:bg-zinc-700/90 hover:border-zinc-600
-          "
-          aria-label="Select season"
-        >
-          {validSeasons.map((s) => (
-            <option key={s.season_number} value={s.season_number}>
-              Season {s.season_number}
-            </option>
-          ))}
-        </select>
-        {/* Dropdown arrow */}
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={handleToggle}
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        className={`btn-liquid-glass h-9 px-3.5 rounded-full font-mono text-xs sm:text-sm font-semibold inline-flex items-center justify-between gap-2.5 min-w-[126px] sm:min-w-[144px] cursor-pointer ${
+          isOpen ? '!border-terracotta/70 dark:!border-terracotta/70' : ''
+        }`}
+      >
+        <span className="truncate">{selectedOption?.label}</span>
         <svg
-          className="absolute right-2 sm:right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 sm:w-3.5 sm:h-3.5 text-gray-400 pointer-events-none"
-          fill="none" stroke="currentColor" viewBox="0 0 24 24"
+          className={`w-3.5 h-3.5 text-ink/60 dark:text-white/60 shrink-0 transition-transform duration-200 ${
+            isOpen ? 'rotate-180' : ''
+          }`}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
         >
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
         </svg>
-      </div>
+      </button>
 
-      {/* Episode Dropdown */}
-      <div className="relative">
-        <select
-          value={currentEpisode}
-          onChange={handleEpisodeChange}
-          className="
-            appearance-none bg-zinc-800/90 text-white text-xs sm:text-sm
-            pl-3 pr-7 py-1.5 sm:pl-4 sm:pr-8 sm:py-2
-            rounded-md border border-zinc-700/60
-            focus:outline-none focus:border-red-500/60 focus:ring-1 focus:ring-red-500/30
-            transition-all duration-200 cursor-pointer
-            hover:bg-zinc-700/90 hover:border-zinc-600
-          "
-          aria-label="Select episode"
+      {isOpen && (
+        <div
+          className={`absolute left-1/2 -translate-x-1/2 z-[120] ${
+            openUp ? 'bottom-full mb-2' : 'top-full mt-2'
+          }`}
         >
-          {Array.from({ length: episodeCount }, (_, i) => i + 1).map((ep) => (
-            <option key={ep} value={ep}>
-              Episode {ep}
-            </option>
-          ))}
-        </select>
-        {/* Dropdown arrow */}
-        <svg
-          className="absolute right-2 sm:right-2.5 top-1/2 -translate-y-1/2 w-3 h-3 sm:w-3.5 sm:h-3.5 text-gray-400 pointer-events-none"
-          fill="none" stroke="currentColor" viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
-      </div>
+          <div
+            ref={listRef}
+            role="listbox"
+            aria-label={label}
+            className="min-w-[144px] w-max max-w-[min(220px,calc(100vw-2rem))] max-h-60 overflow-y-auto no-scrollbar rounded-2xl p-1.5 bg-paper/95 dark:bg-charcoal/95 backdrop-blur-xl border border-ink/12 dark:border-white/15 shadow-2xl space-y-0.5 animate-card"
+          >
+            {options.map((opt) => {
+              const isSelected = opt.value === value;
+              return (
+                <button
+                  key={opt.value}
+                  ref={isSelected ? activeOptionRef : null}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    onChange(opt.value);
+                    setIsOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-full font-mono text-xs sm:text-sm font-semibold flex items-center justify-between gap-3 transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+                    isSelected
+                      ? 'liquid-glass-surface text-paper dark:text-white'
+                      : 'text-ink/80 dark:text-white/80 hover:bg-ink/5 dark:hover:bg-white/10 hover:text-ink dark:hover:text-paper'
+                  }`}
+                >
+                  <span>{opt.label}</span>
+                  {isSelected && (
+                    <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth={2.4} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
-      {/* Inline animation keyframes */}
-      <style>{`
-        @keyframes episodeFade {
-          from { opacity: 0; transform: translateY(8px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .animate-episode-fade {
-          animation: episodeFade 0.4s ease-out forwards;
-        }
-      `}</style>
+function EpisodeSelector({ seasons, currentSeason, currentEpisode, onEpisodeChange }) {
+  const validSeasons = useMemo(() => {
+    if (!seasons || !Array.isArray(seasons)) return [];
+    return seasons
+      .filter((s) => s.season_number > 0)
+      .sort((a, b) => a.season_number - b.season_number);
+  }, [seasons]);
+
+  const episodeCount = useMemo(() => {
+    const season = validSeasons.find((s) => s.season_number === currentSeason);
+    return season?.episode_count || 1;
+  }, [validSeasons, currentSeason]);
+
+  const seasonOptions = useMemo(
+    () =>
+      validSeasons.map((s) => ({
+        value: s.season_number,
+        label: `Season ${s.season_number}`,
+      })),
+    [validSeasons]
+  );
+
+  const episodeOptions = useMemo(
+    () =>
+      Array.from({ length: episodeCount }, (_, i) => i + 1).map((ep) => ({
+        value: ep,
+        label: `Episode ${ep}`,
+      })),
+    [episodeCount]
+  );
+
+  if (validSeasons.length === 0) return null;
+
+  return (
+    <div className="flex items-center justify-center flex-wrap gap-2.5 mt-3 px-1 animate-card">
+      <LiquidDropdown
+        label="Select season"
+        value={currentSeason}
+        options={seasonOptions}
+        onChange={(newSeason) => onEpisodeChange(newSeason, 1)}
+      />
+
+      <LiquidDropdown
+        label="Select episode"
+        value={currentEpisode}
+        options={episodeOptions}
+        onChange={(newEpisode) => onEpisodeChange(currentSeason, newEpisode)}
+      />
     </div>
   );
 }

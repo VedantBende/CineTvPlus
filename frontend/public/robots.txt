@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /welcome
+Allow: /privacy
+Disallow: /admin
+Disallow: /settings
+Disallow: /watch
+Disallow: /favorites
+Disallow: /api/

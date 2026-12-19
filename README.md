@@ -22,7 +22,7 @@ A full-stack, OTT-style streaming platform designed to provide a premium cinemat
 - **Admin-Controlled Access Gate**: New users are placed behind a "Request Access" gate upon signup. An administrative layer must manually approve, reject, or revoke network access.
 - **Time-Based Access Management**: Administrators can grant users temporary platform access (e.g., 24 Hours, 7 Days, 1 Year). An automated backend cron job perfectly synchronizes with the database to seamlessly revoke access at the exact moment of expiry.
 - **📧 Email Notification System**: Users receive automatic, branded email updates when their access status changes (Approved, Rejected, Revoked, or Auto-Expired), ensuring they stay informed about their account status.
-- **Dynamic Media Browsing**: Explore thousands of movies and TV shows securely via the TMDB API, featuring Trending, Popular, Now Playing, and Top Rated sections.
+- **Dynamic Media Browsing**: Explore thousands of movies and TV shows via the backend TMDB API proxy, featuring Trending, Popular, Now Playing, and Top Rated sections.
 - **Watch Providers Integration**: Discover exactly where your favorite movies and shows are available to stream across different platforms.
 - **Personalized Watchlists**: Save and manage a persistent list of favorites scoped directly to your account.
 - **Watch History & Continue Watching**: Automatically tracks the content you interact with for easy resume viewing right from the home screen.
@@ -32,8 +32,7 @@ A full-stack, OTT-style streaming platform designed to provide a premium cinemat
 - **Graceful Maintenance Mode**: If third-party services (like AniList) experience downtime, the platform gracefully intercepts the failure and displays a branded, non-intrusive "Service Notice" maintenance screen rather than generic error traces.
 - **Holographic Video Transitions**: Toggling between CineTv+ and AniTv+ modes triggers a stunning, full-screen video animation tailored for desktop and mobile orientations. 
 - **Zero-Wait Mode Swapping**: While the transition video plays, the application intelligently fetches and renders the new mode's data completely hidden in the background, resulting in a perfect 0-loading-screen switch.
-- **📡 Live TV Integration**: Browse and stream over 1,000+ live television channels globally. Features an ultra-fast virtualized grid, category-based filtering, state caching via Zustand, and native DRM player embedding for smooth playback without third-party lag.
-- **📱 Progressive Web App (PWA)**: Installable as a standalone app with offline support, intelligent caching, and a custom UI update prompt.
+- **Progressive Web App (PWA)**: Installable as a standalone app with offline support, intelligent caching, and a custom UI update prompt.
 
 ### 📱 Progressive Web App (PWA) Architecture
 - Built using `vite-plugin-pwa` with Workbox for advanced service worker management.
@@ -48,11 +47,9 @@ A full-stack, OTT-style streaming platform designed to provide a premium cinemat
 - Users can choose between multiple streaming servers.
 - Improves reliability and playback success with manual fallback capability.
 - **Servers:**
-  - Server Alpha → Fast & Reliable
-  - Server Beta → Premium
-  - Server Gamma → FHD · Fast
-  - Server Delta → Standard · Fast
-  - Server Epsilon → Alternative Source
+  - Server Alpha → Premium Quality
+  - Server Beta → FHD · Fast
+  - Server Gamma → Standard · Fast
 
 ### 🔐 First-Time Player Selection
 - Users must select a server before playback for a personalized experience.
@@ -181,9 +178,8 @@ npm install
 Create a `.env` file in the `backend/` directory:
 ```env
 PORT=5000
-MONGO_URI=your_mongodb_connection_string
+MONGODB_URI=your_mongodb_connection_string
 CLERK_SECRET_KEY=your_clerk_secret_key
-CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
 FRONTEND_URL=http://localhost:3000
 # TMDB API domain (used in Content Security Policy for metadata requests)
 # Provided by default as it is used to fetch movie/TV metadata from TMDB.
@@ -199,15 +195,15 @@ GMAIL_REFRESH_TOKEN=your_google_refresh_token
 
 # External Service Proxy URLs (Content Security Policy)
 PLAYER_ALPHA_BASE_URL=disabled
+PLAYER_ALPHA_WILDCARD_URL=disabled
 PLAYER_ALPHA_EMBED_MOVIE=disabled
 PLAYER_ALPHA_EMBED_TV=disabled
 PLAYER_BETA_BASE_URL=disabled
-PLAYER_BETA_WILDCARD_URL=disabled
-PLAYER_BETA_EMBED_URL=disabled
+PLAYER_BETA_EMBED_MOVIE=disabled
+PLAYER_BETA_EMBED_TV=disabled
 PLAYER_GAMMA_BASE_URL=disabled
 PLAYER_GAMMA_EMBED_MOVIE=disabled
 PLAYER_GAMMA_EMBED_TV=disabled
-PLAYER_DELTA_EPSILON_BASE_URL=disabled
 
 # Anime Server
 OTAKU_1_URL=disabled
@@ -231,25 +227,20 @@ Create a `.env` file in the `frontend/` directory:
 VITE_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
 VITE_API_URL=/api
 
-# TMDB Configuration (used for movie/TV metadata)
-VITE_TMDB_API_KEY=your_tmdb_api_key
+# TMDB Configuration (image base URLs only; API key stays strictly on backend)
 VITE_TMDB_BASE_URL=https://api.themoviedb.org/3
 VITE_TMDB_IMAGE_BASE_URL=https://image.tmdb.org/t/p/w500
-VITE_TMDB_BACKDROP_BASE_URL=https://image.tmdb.org/t/p/original
+VITE_TMDB_BACKDROP_BASE_URL=https://image.tmdb.org/t/p/w1280
 
 # Video Playback Proxy Config (intentionally non-functional)
 VITE_PLAYER_ALPHA_MOVIE=disabled
 VITE_PLAYER_ALPHA_TV=disabled
 VITE_PLAYER_BETA_MOVIE=disabled
 VITE_PLAYER_BETA_TV=disabled
+VITE_PLAYER_BETA_ORIGIN=disabled
 VITE_PLAYER_GAMMA_MOVIE=disabled
 VITE_PLAYER_GAMMA_TV=disabled
 VITE_PLAYER_GAMMA_ORIGIN=disabled
-VITE_PLAYER_DELTA_MOVIE=disabled
-VITE_PLAYER_DELTA_TV=disabled
-VITE_PLAYER_EPSILON_MOVIE=disabled
-VITE_PLAYER_EPSILON_TV=disabled
-VITE_PLAYER_DELTA_ORIGIN=disabled
 
 # TMDB Cast Image
 VITE_TMDB_CAST_IMAGE_BASE_URL=https://image.tmdb.org/t/p/w185
@@ -262,9 +253,6 @@ VITE_TRANSITION_VIDEO_MOBILE_TO_STANDARD=your_mobile_video_url
 
 # Otaku Link
 VITE_OTAKU_LIST_URL=your_link
-
-# Live TV API
-VITE_LIVETV_API_URL=your_link
 ```
 Start the frontend development server:
 ```bash

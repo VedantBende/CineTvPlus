@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 
 const ThemeContext = createContext();
 
@@ -36,45 +36,40 @@ export const ThemeProvider = ({ children }) => {
       root.classList.remove('dark');
     }
 
+    const metaTheme = document.getElementById('metaThemeColor');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#111110' : '#F5F2EB');
+    }
+
     // Save to localStorage
     localStorage.setItem('theme', theme);
   }, [theme]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    if (isAnimeMode) {
-      root.classList.add('anime-theme');
-    } else {
-      root.classList.remove('anime-theme');
-    }
     localStorage.setItem('isAnimeMode', isAnimeMode);
   }, [isAnimeMode]);
 
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     setTheme(prevTheme => prevTheme === 'dark' ? 'light' : 'dark');
-  };
+  }, []);
 
-  const toggleAnimeMode = () => {
-    if (isAnimeMode) {
-      setTransitionVideo('toStandard');
-    } else {
-      setTransitionVideo('toAnime');
-    }
+  const toggleAnimeMode = useCallback(() => {
+    setTransitionVideo(isAnimeMode ? 'toStandard' : 'toAnime');
     setIsVideoPlaying(true);
-  };
+  }, [isAnimeMode]);
 
-  const executeModeSwap = () => {
+  const executeModeSwap = useCallback(() => {
     setIsAnimeMode(prev => {
       const newValue = !prev;
       localStorage.setItem('isAnimeMode', newValue);
       return newValue;
     });
-  };
+  }, []);
 
-  const endVideoTransition = () => {
+  const endVideoTransition = useCallback(() => {
     setTransitionVideo(null);
     setIsVideoPlaying(false);
-  };
+  }, []);
 
   return (
     <ThemeContext.Provider value={{ 

@@ -1,11 +1,30 @@
+export const VALID_DURATIONS = [
+  '12h',
+  '24h',
+  '3d',
+  '7d',
+  '15d',
+  '30d',
+  '3m',
+  '6m',
+  '1y',
+  'permanent',
+];
+
+export const isValidDuration = (duration) =>
+  typeof duration === 'string' && VALID_DURATIONS.includes(duration);
+
 export const calculateExpiryDate = (duration) => {
-  if (!duration || duration === 'permanent') return null;
+  if (!isValidDuration(duration) || duration === 'permanent') return null;
 
   const date = new Date();
-  const value = parseInt(duration);
-  const unit = duration.replace(/[0-9]/g, '').toLowerCase();
+  const match = /^(\d+)([hdmy])$/.exec(duration);
+  if (!match) return null;
 
-  if (isNaN(value)) return null;
+  const value = Number(match[1]);
+  const unit = match[2];
+
+  if (!Number.isInteger(value) || value <= 0) return null;
 
   switch (unit) {
     case 'h':
@@ -24,6 +43,5 @@ export const calculateExpiryDate = (duration) => {
       return null;
   }
 
-  // Return the exact ISO timestamp
   return date.toISOString();
 };

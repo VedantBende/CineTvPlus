@@ -1,70 +1,71 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useAuth, useUser } from '@clerk/clerk-react';
 import { useNavigate } from 'react-router-dom';
 import MovieCard from '../components/media/MovieCard';
-import PageSkeleton from '../components/ui/PageSkeleton';
 import ErrorMessage from '../components/ui/ErrorMessage';
-import axios from 'axios';
+import { apiClient } from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
-
-const API_URL = import.meta.env.VITE_API_URL;
+import { LiquidGlassPill } from '../components/ui/LiquidTabs';
+import useLiquidPill from '../hooks/useLiquidPill';
+import usePageMeta from '../hooks/usePageMeta';
 
 function FavoritesPage() {
+  usePageMeta('My List — CineTv+', { robots: 'noindex, nofollow' });
   const { getToken } = useAuth();
   const { isSignedIn } = useUser();
   const navigate = useNavigate();
   const { isAnimeMode } = useTheme();
-  
+
   const [watchlist, setWatchlist] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeFilter, setActiveFilter] = useState('all');
+  const { containerRef: filterTrackRef, setItemRef: setFilterRef, pillState: filterPill } = useLiquidPill(
+    activeFilter,
+    [loading, watchlist.length]
+  );
+
+  const loadWatchlist = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const token = await getToken();
+      const response = await apiClient.get(`/favorites?anime=${isAnimeMode}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      setWatchlist(response.data.favorites || []);
+    } catch (err) {
+      console.error('Error loading watchlist:', err);
+      setError(err.response?.data?.error || 'Unable to load your list. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  }, [getToken, isAnimeMode]);
 
   useEffect(() => {
     if (!isSignedIn) {
       navigate('/login');
       return;
     }
-    
     loadWatchlist();
-  }, [isSignedIn, navigate, isAnimeMode]);
-
-  const loadWatchlist = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      
-      const token = await getToken();
-      
-      const response = await axios.get(`${API_URL}/favorites?anime=${isAnimeMode}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      
-      setWatchlist(response.data.favorites || []);
-    } catch (err) {
-      console.error('Error loading watchlist:', err);
-      setWatchlist([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [isSignedIn, navigate, loadWatchlist]);
 
   const handleRemoveFavorite = async (mediaId) => {
     try {
-      // Optimistically update the UI for instant feedback
-      setWatchlist(prev => prev.filter(item => item.mediaId !== mediaId));
-      
+      setWatchlist((prev) => prev.filter((item) => item.mediaId !== mediaId));
+
       const token = await getToken();
-      await axios.delete(`${API_URL}/favorites/remove/${mediaId}?anime=${isAnimeMode}`, {
+      await apiClient.delete(`/favorites/remove/${encodeURIComponent(mediaId)}?anime=${isAnimeMode}`, {
         headers: {
-          'Authorization': `Bearer ${token}`
-        }
+          Authorization: `Bearer ${token}`,
+        },
       });
     } catch (err) {
       console.error('Error removing favorite:', err);
-      // Revert if API call fails
       loadWatchlist();
     }
   };
@@ -75,115 +76,119 @@ function FavoritesPage() {
     { key: 'tv', label: 'TV Shows' },
   ];
 
-  const filteredWatchlist = activeFilter === 'all' 
-    ? watchlist 
-    : watchlist.filter(item => (item.mediaType || item.type) === activeFilter);
-
-  if (loading) {
-    return <PageSkeleton type="grid" />;
-  }
+  const filteredWatchlist =
+    activeFilter === 'all'
+      ? watchlist
+      : watchlist.filter((item) => (item.mediaType || item.type) === activeFilter);
 
   if (error) {
     return (
-      <div className="min-h-screen pt-14 sm:pt-16 md:pt-20 bg-white dark:bg-netflix-black transition-colors duration-300">
+      <div className="min-h-screen bg-bone dark:bg-obsidian transition-colors duration-200">
         <ErrorMessage message={error} onRetry={loadWatchlist} />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen pt-14 sm:pt-16 md:pt-16 bg-white dark:bg-netflix-black transition-colors duration-300">
-      <div className="container-custom py-6 sm:py-8 md:py-10">
-        {/* Header */}
-        <div className="mb-6 sm:mb-8">
-          <h1 className="text-gray-900 dark:text-white text-2xl sm:text-3xl md:text-4xl font-bold mb-2 transition-colors">
-            My List
-          </h1>
-          <p className="text-gray-400 text-sm sm:text-base">
-            {watchlist.length} {watchlist.length === 1 ? 'item' : 'items'} saved
-          </p>
-        </div>
-
-        {/* Filter Tabs */}
-        <div className="flex gap-2 sm:gap-3 mb-6 sm:mb-8 overflow-x-auto no-scrollbar pb-1">
-          {filters.map(filter => (
-            <button
-              key={filter.key}
-              onClick={() => setActiveFilter(filter.key)}
-              className={`px-4 py-2 sm:px-5 sm:py-2.5 rounded-full text-sm font-medium transition-all whitespace-nowrap ${
-                activeFilter === filter.key
-                  ? 'bg-accent-red text-white shadow-lg shadow-accent-red/20'
-                  : 'bg-gray-100 dark:bg-gray-800/60 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700/80 hover:text-gray-900 dark:hover:text-white border border-gray-200 dark:border-transparent'
-              }`}
-            >
-              {filter.label}
-              {filter.key !== 'all' && (
-                <span className="ml-1.5 text-xs opacity-70">
-                  ({watchlist.filter(i => filter.key === 'all' ? true : (i.mediaType || i.type) === filter.key).length})
+    <div className="min-h-screen bg-bone dark:bg-obsidian transition-colors duration-200">
+      <div className="container-custom py-5 sm:py-7 lg:py-8 space-y-6 sm:space-y-8">
+        {/* Editorial Header & Filter Row */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <p className="font-cursive text-2xl text-terracotta dark:text-[#E56347] leading-none mb-1">
+              Personal Archive
+            </p>
+            <div className="flex items-center gap-3">
+              <h1 className="font-display font-extrabold text-2xl sm:text-3xl uppercase tracking-tight text-ink dark:text-paper">
+                My List
+              </h1>
+              {!loading && (
+                <span className="font-mono text-xs px-2.5 py-0.5 rounded-full bg-paper dark:bg-charcoal border border-ink/10 dark:border-white/10 text-ink/70 dark:text-white/70">
+                  {watchlist.length} {watchlist.length === 1 ? 'item' : 'items'}
                 </span>
               )}
-            </button>
-          ))}
+            </div>
+          </div>
+
+          {/* Segmented Filter Tabs */}
+          <div
+            ref={filterTrackRef}
+            className="flex gap-1 p-1 rounded-full liquid-glass-track overflow-x-auto no-scrollbar w-full sm:w-auto"
+          >
+            <LiquidGlassPill pillState={filterPill} className="rounded-full" />
+            {filters.map((filter) => {
+              const count =
+                filter.key === 'all'
+                  ? watchlist.length
+                  : watchlist.filter((i) => (i.mediaType || i.type) === filter.key).length;
+
+              return (
+                <button
+                  key={filter.key}
+                  ref={setFilterRef(filter.key)}
+                  type="button"
+                  onClick={() => setActiveFilter(filter.key)}
+                  className={`relative z-10 flex-1 sm:flex-initial h-8 px-3.5 rounded-full font-mono text-xs font-semibold transition-colors duration-200 whitespace-nowrap cursor-pointer ${
+                    activeFilter === filter.key
+                      ? 'text-paper dark:text-white'
+                      : 'text-ink/65 dark:text-white/65 hover:text-ink dark:hover:text-white'
+                  }`}
+                >
+                  {filter.label}
+                  {!loading && filter.key !== 'all' && (
+                    <span className="ml-1 opacity-70">({count})</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Empty State */}
-        {filteredWatchlist.length === 0 ? (
-          <div className="text-center py-16 sm:py-20">
-            <div className="w-20 h-20 sm:w-24 sm:h-24 mx-auto mb-6 rounded-full bg-gray-100 dark:bg-gray-800/50 flex items-center justify-center transition-colors">
-              <svg 
-                className="w-10 h-10 sm:w-12 sm:h-12 text-gray-400 dark:text-gray-500" 
-                fill="none" 
-                stroke="currentColor" 
-                viewBox="0 0 24 24"
-              >
-                <path 
-                  strokeLinecap="round" 
-                  strokeLinejoin="round" 
-                  strokeWidth={1.5} 
-                  d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" 
-                />
-              </svg>
-            </div>
-            <h2 className="text-gray-900 dark:text-white text-xl sm:text-2xl font-semibold mb-2 sm:mb-3 transition-colors">
-              {activeFilter === 'all' ? 'Your list is empty' : `No ${activeFilter === 'movie' ? 'movies' : 'TV shows'} saved`}
-            </h2>
-            <p className="text-gray-400 text-sm sm:text-base mb-6 sm:mb-8 max-w-md mx-auto px-4">
-              Start adding movies and shows to watch later!
+        {/* Loading State, Empty State, or Grid */}
+        {loading ? (
+          <div className="bg-paper/60 dark:bg-charcoal/60 border border-ink/10 dark:border-white/10 rounded-2xl sm:rounded-3xl py-16 sm:py-20 px-4 flex flex-col items-center justify-center gap-3 animate-fade-in">
+            <div className="w-7 h-7 border-2 border-ink/15 dark:border-white/15 border-t-terracotta rounded-full animate-spin" />
+            <p className="font-mono text-xs uppercase tracking-wider text-ink/55 dark:text-white/55">
+              Loading your list...
             </p>
-            <button
-              onClick={() => navigate('/')}
-              className="bg-accent-red hover:bg-red-700 text-white px-6 py-2.5 sm:px-8 sm:py-3 rounded-lg text-sm sm:text-base font-semibold transition-all shadow-lg hover:scale-105 active:scale-95"
-            >
-              Browse Content
-            </button>
-
-            {/* Want to see more? */}
-            <div className="mt-16 sm:mt-20 pt-8 sm:pt-10 border-t border-gray-200 dark:border-gray-800/50 max-w-lg mx-auto transition-colors">
-              <h3 className="text-gray-700 dark:text-gray-300 text-lg sm:text-xl font-semibold mb-2 transition-colors">
-                Want to see more?
-              </h3>
-              <p className="text-gray-500 text-sm sm:text-base mb-4 transition-colors">
-                Explore our library to find content you'll love.
-              </p>
-              <div className="flex justify-center gap-3">
-                <button
-                  onClick={() => navigate('/movies')}
-                  className="bg-gray-100 dark:bg-gray-800/60 hover:bg-gray-200 dark:hover:bg-gray-700/80 text-gray-900 dark:text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors border border-gray-200 dark:border-transparent"
-                >
-                  Browse Movies
-                </button>
-                <button
-                  onClick={() => navigate('/tv')}
-                  className="bg-gray-100 dark:bg-gray-800/60 hover:bg-gray-200 dark:hover:bg-gray-700/80 text-gray-900 dark:text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors border border-gray-200 dark:border-transparent"
-                >
-                  Browse TV Shows
-                </button>
-              </div>
+          </div>
+        ) : filteredWatchlist.length === 0 ? (
+          <div className="bg-paper dark:bg-charcoal border border-dashed border-ink/15 dark:border-white/15 rounded-2xl sm:rounded-3xl text-center py-14 sm:py-20 px-4 animate-card">
+            <p className="font-cursive text-3xl text-terracotta leading-none mb-2">Blank Shelf</p>
+            <h2 className="font-display font-bold text-xl uppercase text-ink dark:text-paper mb-2">
+              {activeFilter === 'all'
+                ? 'Your list is empty'
+                : `No ${activeFilter === 'movie' ? 'movies' : 'TV shows'} saved`}
+            </h2>
+            <p className="font-serif italic text-base text-ink/65 dark:text-white/65 mb-6 max-w-md mx-auto">
+              Bookmark films and series across {isAnimeMode ? 'AniTv+' : 'CineTv+'} to build your personal watchlist.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="btn-liquid-primary px-6 py-2.5 rounded-full font-display font-bold text-xs uppercase tracking-wider cursor-pointer"
+              >
+                Browse Catalog
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/movies')}
+                className="btn-liquid-glass px-4 py-2.5 rounded-full font-mono text-xs font-semibold cursor-pointer"
+              >
+                Movies
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/tv')}
+                className="btn-liquid-glass px-4 py-2.5 rounded-full font-mono text-xs font-semibold cursor-pointer"
+              >
+                TV Shows
+              </button>
             </div>
           </div>
         ) : (
-          /* Watchlist Grid */
-          <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 xs:gap-3 sm:gap-4 md:gap-5 lg:gap-6">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] xs:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2.5 sm:gap-3.5 md:gap-4">
             {filteredWatchlist.map((item) => (
               <MovieCard
                 key={item.mediaId}

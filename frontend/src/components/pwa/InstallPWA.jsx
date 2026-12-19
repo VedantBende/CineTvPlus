@@ -1,65 +1,73 @@
 import React, { useEffect, useState } from 'react';
 
-export default function InstallPWA() {
+export default function InstallPWA({ variant = 'compact' }) {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [isInstallable, setIsInstallable] = useState(false);
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (e) => {
-      // Prevent the mini-infobar from appearing on mobile
       e.preventDefault();
-      // Stash the event so it can be triggered later.
       setDeferredPrompt(e);
-      // Update UI notify the user they can install the PWA
       setIsInstallable(true);
     };
 
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-
-    // If already installed, don't show
-    window.addEventListener('appinstalled', () => {
+    const handleAppInstalled = () => {
       setIsInstallable(false);
       setDeferredPrompt(null);
       console.log('PWA was installed');
-    });
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
 
   const handleInstallClick = async () => {
     if (!deferredPrompt) return;
-    
-    // Show the install prompt
     deferredPrompt.prompt();
-    // Wait for the user to respond to the prompt
     const { outcome } = await deferredPrompt.userChoice;
-    
     if (outcome === 'accepted') {
       console.log('User accepted the install prompt');
     } else {
       console.log('User dismissed the install prompt');
     }
-    
-    // We've used the prompt, and can't use it again, throw it away
     setDeferredPrompt(null);
     setIsInstallable(false);
   };
 
   if (!isInstallable) return null;
 
+  if (variant === 'sidebar') {
+    return (
+      <button
+        type="button"
+        onClick={handleInstallClick}
+        className="w-full py-2.5 px-3.5 rounded-full btn-liquid-install flex items-center justify-between text-xs font-display font-bold uppercase tracking-wider cursor-pointer"
+        title="Install CineTv+ App"
+      >
+        <span>Install App</span>
+        <span>↓</span>
+      </button>
+    );
+  }
+
   return (
-    <button 
+    <button
+      type="button"
       onClick={handleInstallClick}
-      className="group flex items-center justify-center w-10 h-10 md:w-auto md:h-auto md:px-2 md:py-1.5 text-sm font-medium text-gray-900 dark:text-white hover:text-gray-600 dark:hover:text-gray-300 transition touch-target"
+      className="install-pill shrink-0 group h-8 sm:h-9 px-2 sm:px-2.5 rounded-full btn-liquid-install text-[11px] sm:text-xs font-mono font-bold inline-flex items-center justify-center cursor-pointer whitespace-nowrap"
       title="Install CineTv+ App"
+      aria-label="Install CineTv+ App"
     >
-      <svg className="w-5 h-5 sm:w-6 sm:h-6 md:w-5 md:h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+      <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
       </svg>
-      <span className="hidden md:block overflow-hidden whitespace-nowrap transition-all duration-300 ease-in-out max-w-0 opacity-0 group-hover:max-w-xs group-hover:opacity-100 group-hover:ml-1.5">
-        Install App
+      <span className="install-pill-label" aria-hidden="true">
+        <span className="min-w-0 overflow-hidden whitespace-nowrap">Install</span>
       </span>
     </button>
   );

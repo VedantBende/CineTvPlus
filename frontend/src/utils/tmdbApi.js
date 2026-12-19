@@ -1,9 +1,10 @@
-const API_URL = import.meta.env.VITE_API_URL || '/api';
+import { API_URL, authFetch } from './api';
+
 const TMDB_BASE_URL = `${API_URL}/tmdb`;
 
-// Image base URLs from environment variables
-const POSTER_BASE_URL = import.meta.env.VITE_TMDB_IMAGE_BASE_URL || 'https://image.tmdb.org/t/p/w500'; 
-const BACKDROP_BASE_URL = import.meta.env.VITE_TMDB_BACKDROP_BASE_URL || 'https://image.tmdb.org/t/p/w1280'; 
+// Image base URLs (default backdrop w1280 avoids multi-MB raw /original files)
+const POSTER_BASE_URL = import.meta.env.VITE_TMDB_IMAGE_BASE_URL || 'https://image.tmdb.org/t/p/w500';
+const BACKDROP_BASE_URL = import.meta.env.VITE_TMDB_BACKDROP_BASE_URL || 'https://image.tmdb.org/t/p/w1280';
 
 const getAnimeQuery = () => {
   if (typeof window !== 'undefined') {
@@ -12,95 +13,76 @@ const getAnimeQuery = () => {
   return '';
 };
 
-/**
- * Fetch trending movies
- */
+const fmtRating = (value) =>
+  typeof value === 'number' && !Number.isNaN(value) ? value.toFixed(1) : 'N/A';
+
+const fmtYear = (dateStr) =>
+  typeof dateStr === 'string' && /^\d{4}/.test(dateStr) ? Number(dateStr.slice(0, 4)) : null;
+
+const mapMovie = (movie) => ({
+  tmdbId: String(movie.id),
+  title: movie.title || 'Untitled',
+  url: movie.poster_path ? `${POSTER_BASE_URL}${movie.poster_path}` : null,
+  backdrop: movie.backdrop_path ? `${BACKDROP_BASE_URL}${movie.backdrop_path}` : null,
+  backdropPath: movie.backdrop_path || null,
+  rating: fmtRating(movie.vote_average),
+  year: fmtYear(movie.release_date),
+  overview: movie.overview || '',
+  mediaId: String(movie.id),
+});
+
+const mapShow = (show) => ({
+  tmdbId: String(show.id),
+  title: show.name || 'Untitled',
+  url: show.poster_path ? `${POSTER_BASE_URL}${show.poster_path}` : null,
+  backdrop: show.backdrop_path ? `${BACKDROP_BASE_URL}${show.backdrop_path}` : null,
+  backdropPath: show.backdrop_path || null,
+  rating: fmtRating(show.vote_average),
+  year: fmtYear(show.first_air_date),
+  overview: show.overview || '',
+  mediaId: String(show.id),
+});
+
 export const fetchTrendingMovies = async (timeWindow = 'week', page = 1) => {
   try {
-    const response = await fetch(
+    const response = await authFetch(
       `${TMDB_BASE_URL}/trending/movie/${timeWindow}?page=${page}${getAnimeQuery()}`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch trending movies');
-    }
-
+    if (!response.ok) throw new Error('Failed to fetch trending movies');
     const data = await response.json();
-    
-    return data.results.map(movie => ({
-      tmdbId: movie.id.toString(),
-      title: movie.title,
-      url: movie.poster_path ? `${POSTER_BASE_URL}${movie.poster_path}` : null,
-      backdrop: movie.backdrop_path ? `${BACKDROP_BASE_URL}${movie.backdrop_path}` : null,
-      rating: movie.vote_average.toFixed(1),
-      year: movie.release_date ? new Date(movie.release_date).getFullYear() : null,
-      overview: movie.overview,
-      mediaId: movie.id.toString()
-    }));
+    return (data.results || []).map(mapMovie);
   } catch (error) {
     console.error('Error fetching trending movies:', error);
     return [];
   }
 };
 
-/**
- * Fetch trending TV shows
- */
 export const fetchTrendingTVShows = async (timeWindow = 'week', page = 1) => {
   try {
-    const response = await fetch(
+    const response = await authFetch(
       `${TMDB_BASE_URL}/trending/tv/${timeWindow}?page=${page}${getAnimeQuery()}`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch trending TV shows');
-    }
-
+    if (!response.ok) throw new Error('Failed to fetch trending TV shows');
     const data = await response.json();
-    
-    return data.results.map(show => ({
-      tmdbId: show.id.toString(),
-      title: show.name,
-      url: show.poster_path ? `${POSTER_BASE_URL}${show.poster_path}` : null,
-      backdrop: show.backdrop_path ? `${BACKDROP_BASE_URL}${show.backdrop_path}` : null,
-      rating: show.vote_average.toFixed(1),
-      year: show.first_air_date ? new Date(show.first_air_date).getFullYear() : null,
-      overview: show.overview,
-      mediaId: show.id.toString()
-    }));
+    return (data.results || []).map(mapShow);
   } catch (error) {
     console.error('Error fetching trending TV shows:', error);
     return [];
   }
 };
 
-/**
- * Fetch mixed trending movies and TV shows
- */
 export const fetchTrendingAll = async (timeWindow = 'week', page = 1) => {
   try {
-    const response = await fetch(
+    const response = await authFetch(
       `${TMDB_BASE_URL}/trending/all/${timeWindow}?page=${page}${getAnimeQuery()}`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch trending all');
-    }
-
+    if (!response.ok) throw new Error('Failed to fetch trending all');
     const data = await response.json();
-    
-    return data.results
-      .filter(item => item.media_type === 'movie' || item.media_type === 'tv')
-      .map(item => ({
-        tmdbId: item.id.toString(),
-        title: item.media_type === 'movie' ? item.title : item.name,
-        url: item.poster_path ? `${POSTER_BASE_URL}${item.poster_path}` : null,
-        backdrop: item.backdrop_path ? `${BACKDROP_BASE_URL}${item.backdrop_path}` : null,
-        rating: item.vote_average.toFixed(1),
-        year: item.release_date || item.first_air_date ? new Date(item.release_date || item.first_air_date).getFullYear() : null,
-        overview: item.overview,
-        mediaId: item.id.toString(),
-        media_type: item.media_type
+    return (data.results || [])
+      .filter((item) => item.media_type === 'movie' || item.media_type === 'tv')
+      .map((item) => ({
+        ...(item.media_type === 'movie' ? mapMovie(item) : mapShow(item)),
+        media_type: item.media_type,
       }));
   } catch (error) {
     console.error('Error fetching trending all:', error);
@@ -108,163 +90,83 @@ export const fetchTrendingAll = async (timeWindow = 'week', page = 1) => {
   }
 };
 
-/**
- * Fetch popular movies
- */
 export const fetchPopularMovies = async (page = 1) => {
   try {
-    const response = await fetch(
+    const response = await authFetch(
       `${TMDB_BASE_URL}/movie/popular?language=en-US&page=${page}${getAnimeQuery()}`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch popular movies');
-    }
-
+    if (!response.ok) throw new Error('Failed to fetch popular movies');
     const data = await response.json();
-    
-    return data.results.map(movie => ({
-      tmdbId: movie.id.toString(),
-      title: movie.title,
-      url: movie.poster_path ? `${POSTER_BASE_URL}${movie.poster_path}` : null,
-      backdrop: movie.backdrop_path ? `${BACKDROP_BASE_URL}${movie.backdrop_path}` : null,
-      rating: movie.vote_average.toFixed(1),
-      year: movie.release_date ? new Date(movie.release_date).getFullYear() : null,
-      overview: movie.overview,
-      mediaId: movie.id.toString()
-    }));
+    return (data.results || []).map(mapMovie);
   } catch (error) {
     console.error('Error fetching popular movies:', error);
     return [];
   }
 };
 
-/**
- * Fetch popular TV shows
- */
 export const fetchPopularTVShows = async (page = 1) => {
   try {
-    const response = await fetch(
+    const response = await authFetch(
       `${TMDB_BASE_URL}/tv/popular?language=en-US&page=${page}${getAnimeQuery()}`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch popular TV shows');
-    }
-
+    if (!response.ok) throw new Error('Failed to fetch popular TV shows');
     const data = await response.json();
-    
-    return data.results.map(show => ({
-      tmdbId: show.id.toString(),
-      title: show.name,
-      url: show.poster_path ? `${POSTER_BASE_URL}${show.poster_path}` : null,
-      backdrop: show.backdrop_path ? `${BACKDROP_BASE_URL}${show.backdrop_path}` : null,
-      rating: show.vote_average.toFixed(1),
-      year: show.first_air_date ? new Date(show.first_air_date).getFullYear() : null,
-      overview: show.overview,
-      mediaId: show.id.toString()
-    }));
+    return (data.results || []).map(mapShow);
   } catch (error) {
     console.error('Error fetching popular TV shows:', error);
     return [];
   }
 };
 
-/**
- * Fetch now playing movies
- */
-export const fetchNowPlayingMovies = async () => {
+export const fetchNowPlayingMovies = async (page = 1) => {
   try {
-    const response = await fetch(
-      `${TMDB_BASE_URL}/movie/now_playing?language=en-US&page=1${getAnimeQuery()}`
+    const response = await authFetch(
+      `${TMDB_BASE_URL}/movie/now_playing?language=en-US&page=${page}${getAnimeQuery()}`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch now playing movies');
-    }
-
+    if (!response.ok) throw new Error('Failed to fetch now playing movies');
     const data = await response.json();
-    
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
 
-    const releasedMovies = data.results.filter(movie => {
-      if (!movie.release_date) return false;
-      const releaseDate = new Date(movie.release_date);
-      return releaseDate <= today;
-    });
-    
-    return releasedMovies.map(movie => ({
-      tmdbId: movie.id.toString(),
-      title: movie.title,
-      url: movie.poster_path ? `${POSTER_BASE_URL}${movie.poster_path}` : null,
-      backdrop: movie.backdrop_path ? `${BACKDROP_BASE_URL}${movie.backdrop_path}` : null,
-      rating: movie.vote_average.toFixed(1),
-      year: movie.release_date ? new Date(movie.release_date).getFullYear() : null,
-      overview: movie.overview,
-      mediaId: movie.id.toString()
-    }));
+    const todayStr = new Date().toISOString().slice(0, 10);
+    return (data.results || [])
+      .filter((movie) => movie.release_date && movie.release_date <= todayStr)
+      .map(mapMovie);
   } catch (error) {
     console.error('Error fetching now playing movies:', error);
     return [];
   }
 };
 
-/**
- * Fetch top rated movies
- */
 export const fetchTopRatedMovies = async (page = 1) => {
   try {
-    const response = await fetch(
+    const response = await authFetch(
       `${TMDB_BASE_URL}/movie/top_rated?language=en-US&page=${page}${getAnimeQuery()}`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch top rated movies');
-    }
-
+    if (!response.ok) throw new Error('Failed to fetch top rated movies');
     const data = await response.json();
-    
-    return data.results.map(movie => ({
-      tmdbId: movie.id.toString(),
-      title: movie.title,
-      url: movie.poster_path ? `${POSTER_BASE_URL}${movie.poster_path}` : null,
-      backdrop: movie.backdrop_path ? `${BACKDROP_BASE_URL}${movie.backdrop_path}` : null,
-      rating: movie.vote_average.toFixed(1),
-      year: movie.release_date ? new Date(movie.release_date).getFullYear() : null,
-      overview: movie.overview,
-      mediaId: movie.id.toString()
-    }));
+    return (data.results || []).map(mapMovie);
   } catch (error) {
     console.error('Error fetching top rated movies:', error);
     return [];
   }
 };
 
-/**
- * Fetch content by provider
- */
 export const fetchByProvider = async (mediaType, providerId, page = 1) => {
   try {
-    const response = await fetch(
-      `${TMDB_BASE_URL}/discover/${mediaType}?providerId=${providerId}&page=${page}${getAnimeQuery()}`
+    const response = await authFetch(
+      `${TMDB_BASE_URL}/discover/${encodeURIComponent(mediaType)}?providerId=${encodeURIComponent(providerId)}&page=${page}${getAnimeQuery()}`
     );
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch ${mediaType} by provider`);
-    }
-
+    if (!response.ok) throw new Error(`Failed to fetch ${mediaType} by provider`);
     const data = await response.json();
-    
-    return data.results.map(item => ({
-      tmdbId: item.id.toString(),
-      title: item.title || item.name,
+    return (data.results || []).map((item) => ({
+      tmdbId: String(item.id),
+      title: item.title || item.name || 'Untitled',
       url: item.poster_path ? `${POSTER_BASE_URL}${item.poster_path}` : null,
       backdrop: item.backdrop_path ? `${BACKDROP_BASE_URL}${item.backdrop_path}` : null,
-      rating: item.vote_average?.toFixed(1) || 'N/A',
-      year: (item.release_date || item.first_air_date) ? new Date(item.release_date || item.first_air_date).getFullYear() : null,
-      overview: item.overview,
-      mediaId: item.id.toString()
+      backdropPath: item.backdrop_path || null,
+      rating: fmtRating(item.vote_average),
+      year: fmtYear(item.release_date || item.first_air_date),
+      overview: item.overview || '',
+      mediaId: String(item.id),
     }));
   } catch (error) {
     console.error(`Error fetching ${mediaType} by provider:`, error);
@@ -272,111 +174,61 @@ export const fetchByProvider = async (mediaType, providerId, page = 1) => {
   }
 };
 
-/**
- * Fetch top rated TV shows
- */
 export const fetchTopRatedTVShows = async (page = 1) => {
   try {
-    const response = await fetch(
+    const response = await authFetch(
       `${TMDB_BASE_URL}/tv/top_rated?language=en-US&page=${page}${getAnimeQuery()}`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch top rated TV shows');
-    }
-
+    if (!response.ok) throw new Error('Failed to fetch top rated TV shows');
     const data = await response.json();
-    
-    return data.results.map(show => ({
-      tmdbId: show.id.toString(),
-      title: show.name,
-      url: show.poster_path ? `${POSTER_BASE_URL}${show.poster_path}` : null,
-      backdrop: show.backdrop_path ? `${BACKDROP_BASE_URL}${show.backdrop_path}` : null,
-      rating: show.vote_average.toFixed(1),
-      year: show.first_air_date ? new Date(show.first_air_date).getFullYear() : null,
-      overview: show.overview,
-      mediaId: show.id.toString()
-    }));
+    return (data.results || []).map(mapShow);
   } catch (error) {
     console.error('Error fetching top rated TV shows:', error);
     return [];
   }
 };
 
-/**
- * Fetch upcoming movies
- */
 export const fetchUpcomingMovies = async (page = 1) => {
   try {
-    const response = await fetch(
+    const response = await authFetch(
       `${TMDB_BASE_URL}/movie/upcoming?language=en-US&page=${page}${getAnimeQuery()}`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch upcoming movies');
-    }
-
+    if (!response.ok) throw new Error('Failed to fetch upcoming movies');
     const data = await response.json();
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
-    return data.results
-      .filter(movie => {
-        if (!movie.release_date) return false;
-        const releaseDate = new Date(movie.release_date);
-        return releaseDate > today;
-      })
-      .map(movie => ({
-        tmdbId: movie.id.toString(),
-        title: movie.title,
-        url: movie.poster_path ? `${POSTER_BASE_URL}${movie.poster_path}` : null,
-        backdrop: movie.backdrop_path ? `${BACKDROP_BASE_URL}${movie.backdrop_path}` : null,
-        rating: movie.vote_average.toFixed(1),
-        year: movie.release_date ? new Date(movie.release_date).getFullYear() : null,
-        overview: movie.overview,
-        mediaId: movie.id.toString()
-      }));
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    return (data.results || [])
+      .filter((movie) => movie.release_date && movie.release_date > todayStr)
+      .map(mapMovie);
   } catch (error) {
     console.error('Error fetching upcoming movies:', error);
     return [];
   }
 };
 
-/**
- * Fetch movie details by ID
- */
 export const fetchMovieDetails = async (movieId) => {
+  if (!/^\d+$/.test(String(movieId || ''))) return null;
   try {
-    const response = await fetch(
+    const response = await authFetch(
       `${TMDB_BASE_URL}/movie/${movieId}?language=en-US&append_to_response=credits,videos`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch movie details');
-    }
-
+    if (!response.ok) throw new Error('Failed to fetch movie details');
     const movie = await response.json();
-    const directorData = movie.credits?.crew?.find(person => person.job === 'Director');
-    
+    const directorData = movie.credits?.crew?.find((person) => person.job === 'Director');
+
     return {
-      tmdbId: movie.id.toString(),
-      title: movie.title,
-      url: movie.poster_path ? `${POSTER_BASE_URL}${movie.poster_path}` : null,
-      backdrop: movie.backdrop_path ? `${BACKDROP_BASE_URL}${movie.backdrop_path}` : null,
-      rating: movie.vote_average.toFixed(1),
-      year: movie.release_date ? new Date(movie.release_date).getFullYear() : null,
-      overview: movie.overview,
-      runtime: movie.runtime,
-      genres: movie.genres,
-      cast: movie.credits?.cast?.slice(0, 12).map(actor => ({
-        name: actor.name,
-        profile_path: actor.profile_path
-      })) || [],
-      director: directorData ? {
-        name: directorData.name,
-        profile_path: directorData.profile_path
-      } : null,
-      trailer: movie.videos?.results?.find(video => video.type === 'Trailer')?.key || null
+      ...mapMovie(movie),
+      runtime: movie.runtime || null,
+      genres: movie.genres || [],
+      cast:
+        movie.credits?.cast?.slice(0, 12).map((actor) => ({
+          name: actor.name,
+          profile_path: actor.profile_path,
+        })) || [],
+      director: directorData
+        ? { name: directorData.name, profile_path: directorData.profile_path }
+        : null,
+      trailer: movie.videos?.results?.find((video) => video.type === 'Trailer')?.key || null,
     };
   } catch (error) {
     console.error('Error fetching movie details:', error);
@@ -384,43 +236,31 @@ export const fetchMovieDetails = async (movieId) => {
   }
 };
 
-/**
- * Fetch TV show details by ID
- */
 export const fetchTVShowDetails = async (showId) => {
+  if (!/^\d+$/.test(String(showId || ''))) return null;
   try {
-    const response = await fetch(
+    const response = await authFetch(
       `${TMDB_BASE_URL}/tv/${showId}?language=en-US&append_to_response=credits,videos`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch TV show details');
-    }
-
+    if (!response.ok) throw new Error('Failed to fetch TV show details');
     const show = await response.json();
     const creatorData = show.created_by?.[0];
-    
+
     return {
-      tmdbId: show.id.toString(),
-      title: show.name,
-      url: show.poster_path ? `${POSTER_BASE_URL}${show.poster_path}` : null,
-      backdrop: show.backdrop_path ? `${BACKDROP_BASE_URL}${show.backdrop_path}` : null,
-      rating: show.vote_average.toFixed(1),
-      year: show.first_air_date ? new Date(show.first_air_date).getFullYear() : null,
-      overview: show.overview,
-      seasons: show.number_of_seasons,
-      episodes: show.number_of_episodes,
+      ...mapShow(show),
+      seasons: show.number_of_seasons || 0,
+      episodes: show.number_of_episodes || 0,
       seasonsData: show.seasons || [],
-      genres: show.genres,
-      cast: show.credits?.cast?.slice(0, 12).map(actor => ({
-        name: actor.name,
-        profile_path: actor.profile_path
-      })) || [],
-      creator: creatorData ? {
-        name: creatorData.name,
-        profile_path: creatorData.profile_path
-      } : null,
-      trailer: show.videos?.results?.find(video => video.type === 'Trailer')?.key || null
+      genres: show.genres || [],
+      cast:
+        show.credits?.cast?.slice(0, 12).map((actor) => ({
+          name: actor.name,
+          profile_path: actor.profile_path,
+        })) || [],
+      creator: creatorData
+        ? { name: creatorData.name, profile_path: creatorData.profile_path }
+        : null,
+      trailer: show.videos?.results?.find((video) => video.type === 'Trailer')?.key || null,
     };
   } catch (error) {
     console.error('Error fetching TV show details:', error);
@@ -428,42 +268,28 @@ export const fetchTVShowDetails = async (showId) => {
   }
 };
 
-/**
- * Search movies and TV shows
- */
 export const searchMulti = async (query, page = 1) => {
   try {
-    const response = await fetch(
+    const response = await authFetch(
       `${TMDB_BASE_URL}/search/multi?language=en-US&query=${encodeURIComponent(query)}&page=${page}${getAnimeQuery()}`
     );
-
-    if (!response.ok) {
-      throw new Error('Failed to search');
-    }
-
+    if (!response.ok) throw new Error('Failed to search');
     const data = await response.json();
-    
-    const formattedResults = data.results
-      .filter(item => item.media_type === 'movie' || item.media_type === 'tv')
-      .map(item => ({
-        tmdbId: item.id.toString(),
-        title: item.media_type === 'movie' ? item.title : item.name,
-        url: item.poster_path ? `${POSTER_BASE_URL}${item.poster_path}` : null,
-        backdrop: item.backdrop_path ? `${BACKDROP_BASE_URL}${item.backdrop_path}` : null,
-        rating: item.vote_average?.toFixed(1) || 'N/A',
-        year: (item.release_date || item.first_air_date) ? new Date(item.release_date || item.first_air_date).getFullYear() : 'N/A',
+
+    const formattedResults = (data.results || [])
+      .filter((item) => item.media_type === 'movie' || item.media_type === 'tv')
+      .map((item) => ({
+        ...(item.media_type === 'movie' ? mapMovie(item) : mapShow(item)),
         type: item.media_type,
-        mediaId: item.id.toString(),
-        overview: item.overview
       }));
 
     return {
       results: formattedResults,
-      page: data.page,
-      totalPages: data.total_pages
+      page: data.page || 1,
+      totalPages: data.total_pages || 1,
     };
   } catch (error) {
     console.error('Error searching:', error);
-    return { results: [], page: 1, totalPages: 1 };
+    throw error;
   }
 };

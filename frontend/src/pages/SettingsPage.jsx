@@ -1,44 +1,67 @@
 import { useUser, useAuth } from '@clerk/clerk-react';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../context/ThemeContext';
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { clearHistory } from '../utils/continueWatchingStore';
 import { deleteUserDB } from '../utils/api';
-import useMediaStore from '../store/mediaStore';
+import { LiquidGlassPill } from '../components/ui/LiquidTabs';
+import useLiquidPill from '../hooks/useLiquidPill';
+import usePageMeta from '../hooks/usePageMeta';
 
 function SettingsPage() {
+  usePageMeta('Settings — CineTv+', { robots: 'noindex, nofollow' });
   const { user, isSignedIn } = useUser();
   const { getToken, signOut } = useAuth();
   const navigate = useNavigate();
-  const { theme, toggleTheme } = useTheme();
-  const { clearAll } = useMediaStore();
+  const { theme, toggleTheme, isAnimeMode } = useTheme();
+  const { containerRef: themeTrackRef, setItemRef: setThemeRef, pillState: themePill } = useLiquidPill(theme);
 
   const [isExiting, setIsExiting] = useState(false);
+  const exitDestinationRef = useRef(null);
+  const exitTimerRef = useRef(null);
 
-  // Modal states
+  const finishExit = useCallback(() => {
+    if (exitTimerRef.current) {
+      clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+    const destination = exitDestinationRef.current;
+    if (destination === null) return;
+    exitDestinationRef.current = null;
+    navigate(destination);
+  }, [navigate]);
+
+  const startExit = useCallback((destination) => {
+    if (exitDestinationRef.current !== null) return;
+    exitDestinationRef.current = destination;
+    setIsExiting(true);
+    exitTimerRef.current = setTimeout(finishExit, 300);
+  }, [finishExit]);
+
+  // Modal & feedback states
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
+  const [actionError, setActionError] = useState(null);
 
   useEffect(() => {
     const handleSettingsClose = () => {
-      setIsExiting(true);
-      setTimeout(() => {
-        navigate(-1);
-      }, 250);
+      startExit(window.history.length > 1 ? -1 : '/');
     };
 
     window.addEventListener('trigger-settings-close', handleSettingsClose);
-    return () => window.removeEventListener('trigger-settings-close', handleSettingsClose);
-  }, [navigate]);
+    return () => {
+      window.removeEventListener('trigger-settings-close', handleSettingsClose);
+      if (exitTimerRef.current) {
+        clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, [startExit]);
 
   const handleBackToHomeClick = () => {
-    setIsExiting(true);
-    setTimeout(() => {
-      navigate('/');
-    }, 250);
+    startExit('/');
   };
 
   useEffect(() => {
@@ -51,14 +74,13 @@ function SettingsPage() {
 
   const handleClearHistory = async () => {
     setIsClearing(true);
+    setActionError(null);
     try {
-      await clearHistory(getToken);
+      await clearHistory(getToken, isAnimeMode);
       setShowHistoryModal(false);
-      // Optional: you could trigger a re-fetch of the continue watching row here
-      // But since it's on the home page, it will just re-fetch when they navigate back
     } catch (error) {
       console.error('Failed to clear history:', error);
-      alert('Failed to clear history. Please try again.');
+      setActionError('Failed to clear history. Please try again.');
     } finally {
       setIsClearing(false);
     }
@@ -67,16 +89,14 @@ function SettingsPage() {
   const handleDeleteAccount = async () => {
     if (deleteConfirmation !== 'DELETE') return;
     setIsDeleting(true);
+    setActionError(null);
     try {
-      // Deletes from MongoDB AND Clerk on the backend via clerkClient
-      await deleteUserDB(getToken); 
-      
-      // Sign the user out locally since their account no longer exists
+      await deleteUserDB(getToken);
       await signOut();
       navigate('/');
     } catch (error) {
       console.error('Failed to delete account:', error);
-      alert(`Failed to delete account: ${error.message || 'Unknown error'}`);
+      setActionError(error.message || 'Failed to delete account. Please try again.');
       setIsDeleting(false);
     }
   };
@@ -86,77 +106,96 @@ function SettingsPage() {
   }
 
   return (
-    <div className={`min-h-screen pt-14 sm:pt-16 md:pt-20 bg-white dark:bg-netflix-black transition-colors duration-300 relative`}>
-      <div className={`container-custom py-6 sm:py-8 md:py-10 lg:py-12 max-w-4xl ${isExiting ? 'opacity-0 translate-y-8 transition-all duration-300 ease-in' : 'animate-slide-up'}`}>
-        
-        {/* Page Title */}
-        <h1 className="text-gray-900 dark:text-white text-2xl sm:text-3xl md:text-4xl font-bold mb-6 sm:mb-8 transition-colors">
-          Settings
-        </h1>
+    <div className="min-h-screen bg-bone dark:bg-obsidian transition-colors duration-200 relative">
+      <div
+        onAnimationEnd={(e) => {
+          if (isExiting && e.target === e.currentTarget && e.animationName === 'cardOut') {
+            finishExit();
+          }
+        }}
+        className={`container-custom py-5 sm:py-7 lg:py-8 max-w-3xl space-y-6 ${
+          isExiting ? 'animate-card-out pointer-events-none' : 'animate-card'
+        }`}
+      >
+
+        {/* Editorial Page Header */}
+        <div>
+          <p className="font-cursive text-2xl text-terracotta dark:text-[#E56347] leading-none mb-1">
+            Preferences
+          </p>
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl uppercase tracking-tight text-ink dark:text-paper">
+            Settings
+          </h1>
+        </div>
 
         {/* Account Info */}
-        <div className="bg-white dark:bg-[#141414] border border-gray-100 dark:border-[#262626] rounded-xl p-5 sm:p-6 mb-5 sm:mb-6 shadow-sm transition-colors">
-          <h2 className="text-gray-900 dark:text-white text-lg sm:text-xl font-bold mb-4 flex items-center gap-2">
-            <svg className="w-5 h-5 text-[#E50914]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-            </svg>
+        <div className="bg-paper dark:bg-charcoal border border-ink/10 dark:border-white/10 rounded-2xl p-5 sm:p-6">
+          <h2 className="font-display font-bold text-sm uppercase tracking-wider text-ink dark:text-paper mb-4 flex items-center gap-2">
+            <span className="w-1.5 h-4 bg-terracotta rounded-full" />
             Account
           </h2>
-          <div className="flex flex-col divide-y divide-gray-100 dark:divide-[#262626]">
-            <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-3 text-gray-500 dark:text-gray-400">
-                <svg className="w-4 h-4 hidden sm:block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-                <span className="text-sm font-medium">Email</span>
-              </div>
-              <span className="text-gray-900 dark:text-white font-semibold text-sm break-all">{user?.primaryEmailAddress?.emailAddress}</span>
+          <div className="flex flex-col divide-y divide-ink/8 dark:divide-white/8">
+            <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+              <span className="font-mono text-xs uppercase tracking-wider text-ink/55 dark:text-white/55">Email</span>
+              <span className="font-mono text-xs sm:text-sm font-semibold text-ink dark:text-paper break-all">
+                {user?.primaryEmailAddress?.emailAddress}
+              </span>
             </div>
-            <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-3 text-gray-500 dark:text-gray-400">
-                <svg className="w-4 h-4 hidden sm:block" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-                <span className="text-sm font-medium">Member since</span>
-              </div>
-              <span className="text-gray-900 dark:text-white font-semibold text-sm">{new Date(user?.createdAt).toLocaleDateString()}</span>
+            <div className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+              <span className="font-mono text-xs uppercase tracking-wider text-ink/55 dark:text-white/55">Member Since</span>
+              <span className="font-mono text-xs sm:text-sm font-semibold text-ink dark:text-paper">
+                {user?.createdAt && !Number.isNaN(new Date(user.createdAt).getTime())
+                  ? new Date(user.createdAt).toLocaleDateString()
+                  : 'Unavailable'}
+              </span>
             </div>
           </div>
         </div>
 
         {/* Appearance */}
-        <div className="bg-white dark:bg-[#141414] border border-gray-100 dark:border-[#262626] rounded-xl p-5 sm:p-6 mb-5 sm:mb-6 shadow-sm transition-colors">
-          <h2 className="text-gray-900 dark:text-white text-lg sm:text-xl font-bold mb-4 flex items-center gap-2">
-            <svg className="w-5 h-5 text-[#E50914]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
-            </svg>
+        {actionError && (
+          <div role="alert" className="bg-terracotta/15 border border-terracotta/30 rounded-2xl px-4 py-3 text-xs font-mono text-[#A83B24] dark:text-[#E56347]">
+            {actionError}
+          </div>
+        )}
+        <div className="bg-paper dark:bg-charcoal border border-ink/10 dark:border-white/10 rounded-2xl p-5 sm:p-6">
+          <h2 className="font-display font-bold text-sm uppercase tracking-wider text-ink dark:text-paper mb-4 flex items-center gap-2">
+            <span className="w-1.5 h-4 bg-sage rounded-full" />
             Appearance
           </h2>
-          
-          <div className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h3 className="text-gray-900 dark:text-white font-semibold text-sm">Theme</h3>
-              <p className="text-gray-500 dark:text-gray-400 text-xs sm:text-sm mt-0.5">
-                Choose your preferred theme
+              <h3 className="font-sans font-semibold text-sm text-ink dark:text-paper">Theme Mode</h3>
+              <p className="font-serif italic text-sm text-ink/65 dark:text-white/60 mt-0.5">
+                Switch between Bone Light and Obsidian Dark editorial palettes
               </p>
             </div>
-            <div className="flex p-1 bg-gray-100 dark:bg-[#1f1f1f] rounded-lg border border-gray-200 dark:border-[#2a2a2a]">
+            <div
+              ref={themeTrackRef}
+              className="grid grid-cols-2 gap-1 p-1 rounded-full liquid-glass-track w-full sm:w-48"
+            >
+              <LiquidGlassPill pillState={themePill} className="rounded-full" />
               <button
+                ref={setThemeRef('light')}
+                type="button"
                 onClick={() => theme === 'dark' && toggleTheme()}
-                className={`px-6 py-2 rounded-md text-sm font-semibold transition-all ${
+                className={`relative z-10 h-8 px-4 rounded-full font-mono text-xs font-semibold transition-colors duration-200 cursor-pointer ${
                   theme === 'light'
-                    ? 'bg-white dark:bg-[#2a2a2a] text-gray-900 dark:text-white shadow-sm'
-                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                    ? 'text-paper'
+                    : 'text-ink/60 dark:text-white/60 hover:text-ink dark:hover:text-white'
                 }`}
               >
                 Light
               </button>
               <button
+                ref={setThemeRef('dark')}
+                type="button"
                 onClick={() => theme === 'light' && toggleTheme()}
-                className={`px-6 py-2 rounded-md text-sm font-semibold transition-all ${
+                className={`relative z-10 h-8 px-4 rounded-full font-mono text-xs font-semibold transition-colors duration-200 cursor-pointer ${
                   theme === 'dark'
-                    ? 'bg-[#E50914] text-white shadow-sm'
-                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+                    ? 'text-white'
+                    : 'text-ink/60 dark:text-white/60 hover:text-ink dark:hover:text-white'
                 }`}
               >
                 Dark
@@ -166,25 +205,24 @@ function SettingsPage() {
         </div>
 
         {/* Privacy & Data Management */}
-        <div className="bg-white dark:bg-[#141414] border border-red-500/20 rounded-xl p-5 sm:p-6 shadow-sm transition-colors">
-          <h2 className="text-red-500 dark:text-[#E50914] text-lg sm:text-xl font-bold mb-4 flex items-center gap-2">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-            </svg>
+        <div className="bg-paper dark:bg-charcoal border border-terracotta/25 rounded-2xl p-5 sm:p-6">
+          <h2 className="font-display font-bold text-sm uppercase tracking-wider text-terracotta dark:text-[#E56347] mb-4 flex items-center gap-2">
+            <span className="w-1.5 h-4 bg-terracotta rounded-full" />
             Privacy & Data
           </h2>
-          
-          <div className="flex flex-col divide-y divide-gray-100 dark:divide-[#262626]">
+
+          <div className="flex flex-col divide-y divide-ink/8 dark:divide-white/8">
             <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h3 className="text-gray-900 dark:text-white font-semibold text-sm">Clear Watch History</h3>
-                <p className="text-gray-500 dark:text-gray-400 text-xs sm:text-sm mt-0.5">
+                <h3 className="font-sans font-semibold text-sm text-ink dark:text-paper">Clear Watch History</h3>
+                <p className="font-serif italic text-sm text-ink/65 dark:text-white/60 mt-0.5">
                   Reset your "Continue Watching" progress permanently.
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setShowHistoryModal(true)}
-                className="bg-gray-100 hover:bg-gray-200 dark:bg-[#1f1f1f] dark:hover:bg-[#2a2a2a] text-gray-900 dark:text-white border border-gray-200 dark:border-[#2a2a2a] px-5 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap"
+                className="btn-liquid-glass px-4 py-2 rounded-full font-mono text-xs font-semibold whitespace-nowrap cursor-pointer"
               >
                 Clear History
               </button>
@@ -192,14 +230,15 @@ function SettingsPage() {
 
             <div className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h3 className="text-[#E50914] font-semibold text-sm">Delete Account</h3>
-                <p className="text-gray-500 dark:text-gray-400 text-xs sm:text-sm mt-0.5">
+                <h3 className="font-sans font-semibold text-sm text-terracotta dark:text-[#E56347]">Delete Account</h3>
+                <p className="font-serif italic text-sm text-ink/65 dark:text-white/60 mt-0.5">
                   Permanently delete your account and all associated data.
                 </p>
               </div>
               <button
+                type="button"
                 onClick={() => setShowDeleteModal(true)}
-                className="bg-red-50 hover:bg-red-100 dark:bg-[#E50914]/10 dark:hover:bg-[#E50914]/20 text-[#E50914] border border-red-200 dark:border-[#E50914]/30 px-5 py-2 rounded-lg text-sm font-semibold transition whitespace-nowrap"
+                className="btn-liquid-danger px-4 py-2 rounded-full font-mono text-xs font-semibold whitespace-nowrap cursor-pointer"
               >
                 Delete Account
               </button>
@@ -208,42 +247,47 @@ function SettingsPage() {
         </div>
 
         {/* Back to Home */}
-        <div className="mt-8 flex justify-center">
+        <div className="pt-2 flex justify-center">
           <button
+            type="button"
             onClick={handleBackToHomeClick}
-            className="flex items-center gap-2 text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors text-sm font-medium"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full btn-liquid-glass font-mono text-xs font-semibold cursor-pointer"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
-            Back to Home
+            <span>Back to Home</span>
           </button>
         </div>
       </div>
 
       {/* MODALS */}
       {showHistoryModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fade-in">
-          <div className="bg-white dark:bg-netflix-gray rounded-xl p-6 max-w-sm w-full shadow-2xl">
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Clear Watch History?</h3>
-            <p className="text-gray-600 dark:text-gray-300 text-sm mb-6">
-              Are you sure you want to clear all your watch history? This action cannot be undone and your "Continue Watching" list will be emptied.
-            </p>
-            <div className="flex gap-3 justify-end">
-              <button 
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-obsidian/75 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-paper dark:bg-charcoal border border-ink/15 dark:border-white/15 rounded-2xl p-6 max-w-sm w-full shadow-2xl animate-card space-y-4">
+            <div>
+              <h3 className="font-display font-bold text-base uppercase text-ink dark:text-paper mb-1.5">Clear Watch History?</h3>
+              <p className="text-ink/70 dark:text-white/70 text-sm leading-relaxed">
+                Are you sure you want to clear all your watch history? Your "Continue Watching" list will be emptied.
+              </p>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
                 onClick={() => setShowHistoryModal(false)}
-                className="px-4 py-2 rounded text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 font-medium transition"
+                className="px-4 py-2 rounded-full btn-liquid-glass font-mono text-xs font-semibold cursor-pointer"
                 disabled={isClearing}
               >
                 Cancel
               </button>
-              <button 
+              <button
+                type="button"
                 onClick={handleClearHistory}
-                className="px-4 py-2 rounded bg-netflix-red text-white hover:bg-red-700 font-medium transition flex items-center justify-center min-w-[80px]"
+                className="px-4 py-2 rounded-full btn-liquid-primary font-mono text-xs font-semibold flex items-center justify-center min-w-[80px] cursor-pointer"
                 disabled={isClearing}
               >
                 {isClearing ? (
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <div className="w-4 h-4 border-2 border-paper/30 border-t-paper rounded-full animate-spin" />
                 ) : (
                   'Clear'
                 )}
@@ -254,44 +298,48 @@ function SettingsPage() {
       )}
 
       {showDeleteModal && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 animate-fade-in">
-          <div className="bg-white dark:bg-netflix-gray rounded-xl p-6 max-w-sm w-full shadow-2xl border border-red-500/30">
-            <h3 className="text-xl font-bold text-red-500 mb-2">Delete Account</h3>
-            <p className="text-gray-600 dark:text-gray-300 text-sm mb-4">
-              This action is permanent and cannot be reversed. All your data, favorites, and history will be wiped.
-            </p>
-            <p className="text-gray-600 dark:text-gray-300 text-sm mb-2 font-medium">
-              Please type <strong className="text-gray-900 dark:text-white">DELETE</strong> to confirm.
-            </p>
-            <input 
-              type="text" 
-              value={deleteConfirmation}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (/[a-z]/.test(val)) return; // Completely reject lowercase characters
-                setDeleteConfirmation(val);
-              }}
-              placeholder="DELETE"
-              className="w-full bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded px-3 py-2 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-500 mb-6"
-            />
-            <div className="flex gap-3 justify-end">
-              <button 
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-obsidian/75 backdrop-blur-sm p-4 animate-fade-in">
+          <div className="bg-paper dark:bg-charcoal border border-rose-500/35 rounded-2xl p-6 max-w-sm w-full shadow-2xl animate-card space-y-4">
+            <div>
+              <h3 className="font-display font-bold text-base uppercase text-rose-600 dark:text-rose-400 mb-1.5">Delete Account</h3>
+              <p className="text-ink/70 dark:text-white/70 text-sm mb-3 leading-relaxed">
+                This action is permanent. All your data, favorites, and history will be wiped.
+              </p>
+              <p className="font-mono text-xs text-ink/70 dark:text-white/70 mb-2">
+                Type <strong className="text-ink dark:text-paper">DELETE</strong> to confirm:
+              </p>
+              <input
+                type="text"
+                value={deleteConfirmation}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (/[a-z]/.test(val)) return;
+                  setDeleteConfirmation(val);
+                }}
+                placeholder="DELETE"
+                className="w-full bg-bone dark:bg-obsidian border border-ink/15 dark:border-white/15 rounded-xl px-3 py-2 font-mono text-sm text-ink dark:text-paper focus:border-terracotta"
+              />
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
                 onClick={() => {
                   setShowDeleteModal(false);
                   setDeleteConfirmation('');
                 }}
-                className="px-4 py-2 rounded text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 font-medium transition"
+                className="px-4 py-2 rounded-full btn-liquid-glass font-mono text-xs font-semibold cursor-pointer"
                 disabled={isDeleting}
               >
                 Cancel
               </button>
-              <button 
+              <button
+                type="button"
                 onClick={handleDeleteAccount}
                 disabled={deleteConfirmation !== 'DELETE' || isDeleting}
-                className="px-4 py-2 rounded bg-red-600 text-white font-medium transition flex items-center justify-center min-w-[80px] disabled:opacity-50 disabled:cursor-not-allowed hover:bg-red-700"
+                className="px-4 py-2 rounded-full btn-liquid-danger font-mono text-xs font-semibold flex items-center justify-center min-w-[80px] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isDeleting ? (
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
                   'Delete'
                 )}
@@ -300,7 +348,6 @@ function SettingsPage() {
           </div>
         </div>
       )}
-
     </div>
   );
 }

@@ -1,74 +1,55 @@
 import { SignIn } from '@clerk/clerk-react';
 import { Link } from 'react-router-dom';
-
+import { useTheme } from '../context/ThemeContext';
+import ThemeToggle from '../components/common/ThemeToggle';
+import { getClerkAuthAppearance } from '../utils/clerkAppearance';
 
 function Login() {
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+
   return (
-    <div className="min-h-screen bg-netflix-black flex flex-col items-center justify-center px-3 sm:px-4 md:px-6 py-8 sm:py-12">
-      <div className="max-w-sm sm:max-w-md w-full flex flex-col items-center">
-        {/* Header - Responsive */}
-        <div className="text-center mb-6 sm:mb-8">
-          <Link to="/" className="inline-block group">
-            <div className="flex items-center justify-center space-x-2">
-              <img
-                src="/CineLogo.svg"
-                alt="CineTv+ Logo"
-                className="h-8 sm:h-10 w-auto group-hover:scale-110 transition-transform"
-              />
-              <span className="text-netflix-red text-3xl sm:text-4xl font-bold group-hover:text-red-600 transition-colors">
-                CineTv+
-              </span>
-            </div>
+    <div className="min-h-screen bg-bone dark:bg-obsidian text-ink dark:text-paper flex flex-col items-center justify-center px-3.5 sm:px-6 py-10 relative transition-colors duration-200">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle compact />
+      </div>
+
+      <div className="max-w-md w-full flex flex-col items-center animate-card">
+        {/* Editorial Header */}
+        <div className="text-center mb-6">
+          <Link to="/" className="inline-flex items-center gap-2.5 mb-4">
+            <img
+              src="/CineLogo.svg"
+              alt="CineTv+"
+              className="w-10 h-10 object-contain shrink-0"
+            />
+            <span className="font-display font-extrabold text-2xl uppercase tracking-tight">
+              CineTv+
+            </span>
           </Link>
-          <h2 className="mt-3 sm:mt-4 text-white text-xl sm:text-2xl font-semibold">
+          <h1 className="font-cursive text-2xl text-[#A83B24] dark:text-[#E56347] leading-none mb-1">
             Welcome Back
-          </h2>
-          <p className="text-gray-400 mt-1.5 sm:mt-2 text-sm sm:text-base">
-            Sign in to continue watching
+          </h1>
+          <p className="font-serif italic text-sm sm:text-base text-ink/65 dark:text-white/65">
+            Sign in to resume your cinema & anime catalog
           </p>
         </div>
 
-
-        {/* Clerk SignIn Component - Responsive Container */}
-        <div className="flex justify-center w-full">
-          <div className="w-full flex justify-center">
-            <SignIn 
-              routing="path" 
-              path="/login"
-              signUpUrl="/register"
-              afterSignInUrl="/"
-              redirectUrl="/"
-              appearance={{
-                elements: {
-                  rootBox: "w-full flex justify-center",
-                  card: "w-full shadow-2xl",
-                  formButtonPrimary: "bg-netflix-red hover:bg-red-700 text-sm sm:text-base",
-                  formFieldInput: "text-sm sm:text-base",
-                  footerActionLink: "text-netflix-red hover:text-red-600",
-                }
-              }}
-            />
-          </div>
+        {/* Clerk SignIn */}
+        <div className="w-full flex justify-center">
+          <SignIn
+            routing="path"
+            path="/login"
+            signUpUrl="/register"
+            fallbackRedirectUrl="/"
+            appearance={getClerkAuthAppearance(isDark)}
+          />
         </div>
 
-
-        {/* Sign Up Link - Responsive */}
-        <p className="text-center text-gray-400 mt-4 sm:mt-6 text-xs sm:text-sm md:text-base">
-          Don't have an account?{' '}
-          <Link 
-            to="/register" 
-            className="text-netflix-red hover:text-red-600 hover:underline font-medium transition-colors"
-          >
-            Sign up now
-          </Link>
-        </p>
-
-
-        {/* Back to Home - Mobile friendly */}
-        <div className="text-center mt-4 sm:mt-6">
-          <Link 
-            to="/" 
-            className="inline-flex items-center space-x-2 text-gray-400 hover:text-white transition-colors text-xs sm:text-sm touch-target"
+        <div className="text-center mt-5">
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 font-mono text-xs text-ink/55 dark:text-white/55 hover:text-terracotta transition-colors"
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
@@ -80,6 +61,5 @@ function Login() {
     </div>
   );
 }
-
 
 export default Login;

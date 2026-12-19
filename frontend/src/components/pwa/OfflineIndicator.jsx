@@ -1,11 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 
 export default function OfflineIndicator() {
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [showBackOnline, setShowBackOnline] = useState(false);
+  const backOnlineTimerRef = useRef(null);
 
   useEffect(() => {
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => setIsOffline(true);
+    const handleOnline = () => {
+      setIsOffline(false);
+      setShowBackOnline(true);
+      if (backOnlineTimerRef.current) clearTimeout(backOnlineTimerRef.current);
+      backOnlineTimerRef.current = setTimeout(() => setShowBackOnline(false), 2800);
+    };
+    const handleOffline = () => {
+      setIsOffline(true);
+      setShowBackOnline(false);
+      if (backOnlineTimerRef.current) clearTimeout(backOnlineTimerRef.current);
+    };
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -13,17 +24,25 @@ export default function OfflineIndicator() {
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      if (backOnlineTimerRef.current) clearTimeout(backOnlineTimerRef.current);
     };
   }, []);
 
-  if (!isOffline) return null;
+  if (!isOffline && !showBackOnline) return null;
+
+  if (showBackOnline && !isOffline) {
+    return (
+      <div role="status" aria-live="polite" className="fixed top-16 sm:top-[68px] md:top-[76px] left-3.5 right-3.5 sm:left-auto sm:right-5 z-[110] sm:max-w-sm bg-ink dark:bg-paper text-paper dark:text-ink px-4 py-2.5 rounded-xl border border-sage/60 shadow-xl flex items-center gap-2.5 text-xs font-mono font-semibold animate-card">
+        <span className="w-2 h-2 rounded-full bg-sage shrink-0" />
+        <span>Back online — syncing latest content.</span>
+      </div>
+    );
+  }
 
   return (
-    <div className="fixed left-0 right-0 top-14 sm:top-16 md:top-20 z-[60] bg-red-600 text-white px-4 py-2 text-center text-sm font-medium flex items-center justify-center gap-2 shadow-md">
-      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636a9 9 0 010 12.728m0 0l-2.829-2.829m2.829 2.829L21 21M15.536 8.464a5 5 0 010 7.072m0 0l-2.829-2.829m-4.243 2.829a4.978 4.978 0 01-1.414-2.83m-1.414 5.658a9 9 0 01-2.167-9.238m7.824 2.167a1 1 0 111.414 1.414m-1.414-1.414L3 3m8.293 8.293l1.414 1.414" />
-      </svg>
-      You are currently offline. Some features and videos may be unavailable.
+    <div role="status" aria-live="polite" className="fixed top-16 sm:top-[68px] md:top-[76px] left-3.5 right-3.5 sm:left-auto sm:right-5 z-[110] sm:max-w-sm bg-ink dark:bg-paper text-paper dark:text-ink px-4 py-2.5 rounded-xl border border-terracotta/50 shadow-xl flex items-center gap-2.5 text-xs font-mono font-semibold animate-card">
+      <span className="w-2 h-2 rounded-full bg-terracotta shrink-0 animate-pulse" />
+      <span>Offline mode — cached pages available, live streams paused.</span>
     </div>
   );
 }

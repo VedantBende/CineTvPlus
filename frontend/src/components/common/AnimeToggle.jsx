@@ -1,30 +1,50 @@
 import { useTheme } from '../../context/ThemeContext';
 
-const AnimeToggle = () => {
+const AnimeToggle = ({ variant = 'pill' }) => {
   const { isAnimeMode, toggleAnimeMode } = useTheme();
+
+  if (variant === 'sidebar') {
+    return (
+      <button
+        type="button"
+        onClick={toggleAnimeMode}
+        className={`w-full py-2.5 px-3.5 rounded-full flex items-center justify-between text-xs font-mono font-semibold cursor-pointer ${
+          isAnimeMode ? 'btn-liquid-primary' : 'btn-liquid-glass'
+        }`}
+        aria-label="Toggle Anime Mode"
+        title={isAnimeMode ? 'Switch to CineTv+' : 'Switch to AniTv+'}
+      >
+        <span className="flex items-center gap-2">
+          <span className={`w-2 h-2 rounded-full ${isAnimeMode ? 'bg-terracotta animate-pulse' : 'bg-sage'}`} />
+          <span>{isAnimeMode ? 'AniTv+ Active' : 'Switch to AniTv+'}</span>
+        </span>
+        <span className="text-[10px] uppercase tracking-wider opacity-75">
+          {isAnimeMode ? 'CINE ↗' : 'ANIME ↗'}
+        </span>
+      </button>
+    );
+  }
 
   return (
     <button
+      type="button"
       onClick={toggleAnimeMode}
-      className={`relative flex items-center justify-center touch-target p-1.5 sm:p-2 rounded-full transition-all duration-300 ${
-        isAnimeMode 
-          ? 'bg-[#ff2a6d]/10 text-[#ff2a6d] shadow-[0_0_10px_rgba(255,42,109,0.5)]' 
-          : 'text-gray-900 dark:text-white hover:text-[#ff2a6d] dark:hover:text-[#ff2a6d]'
+      className={`h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-mono font-bold flex items-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap ${
+        isAnimeMode ? 'btn-liquid-primary' : 'btn-liquid-glass'
       }`}
       aria-label="Toggle Anime Mode"
-      title={isAnimeMode ? "Disable AniTv+" : "Enable AniTv+"}
+      title={isAnimeMode ? 'Disable AniTv+' : 'Enable AniTv+'}
     >
-      <div className="flex items-center space-x-1 font-bold text-xs sm:text-sm tracking-wide">
-        <span>AniTv+</span>
-        <svg 
-          className={`w-4 h-4 transition-transform duration-300 ${isAnimeMode ? 'rotate-180 text-[#ff2a6d]' : ''}`} 
-          fill="none" 
-          stroke="currentColor" 
-          viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-        </svg>
-      </div>
+      <span>AniTv+</span>
+      <svg
+        className={`w-3.5 h-3.5 transition-transform duration-200 ${isAnimeMode ? 'rotate-180' : ''}`}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.2}
+        viewBox="0 0 24 24"
+      >
+        <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+      </svg>
     </button>
   );
 };

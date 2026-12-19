@@ -2,111 +2,113 @@
  * Player Configuration & URL Builders
  *
  * Centralized config for all supported video players.
- * Uses ENV-based URLs and proxy naming for abstraction.
- * No default player — user must choose on first visit.
+ * Uses ENV-based URLs with strict validation and per-server sandbox rules.
  */
 
 const STORAGE_KEY = 'cinetv_selected_player';
+const STORAGE_VERSION_KEY = 'cinetv_player_schema_version';
+const SERVER_PICKER_SEEN_KEY = 'cinetv_server_picker_seen';
+const STORAGE_VERSION = '2';
 
-// ─── ENV-based Base URLs ──────────────────────────────────────────────
+const LEGACY_PLAYER_MAP = {
+  beta: 'alpha',
+  gamma: 'beta',
+  delta: 'gamma',
+};
 
 const ALPHA_MOVIE = import.meta.env.VITE_PLAYER_ALPHA_MOVIE;
-const ALPHA_TV    = import.meta.env.VITE_PLAYER_ALPHA_TV;
-const BETA_MOVIE  = import.meta.env.VITE_PLAYER_BETA_MOVIE;
-const BETA_TV     = import.meta.env.VITE_PLAYER_BETA_TV;
-const GAMMA_MOVIE   = import.meta.env.VITE_PLAYER_GAMMA_MOVIE;
-const GAMMA_TV      = import.meta.env.VITE_PLAYER_GAMMA_TV;
-const DELTA_MOVIE   = import.meta.env.VITE_PLAYER_DELTA_MOVIE;
-const DELTA_TV      = import.meta.env.VITE_PLAYER_DELTA_TV;
-const EPSILON_MOVIE = import.meta.env.VITE_PLAYER_EPSILON_MOVIE;
-const EPSILON_TV    = import.meta.env.VITE_PLAYER_EPSILON_TV;
+const ALPHA_TV = import.meta.env.VITE_PLAYER_ALPHA_TV;
+const BETA_MOVIE = import.meta.env.VITE_PLAYER_BETA_MOVIE;
+const BETA_TV = import.meta.env.VITE_PLAYER_BETA_TV;
+const GAMMA_MOVIE = import.meta.env.VITE_PLAYER_GAMMA_MOVIE;
+const GAMMA_TV = import.meta.env.VITE_PLAYER_GAMMA_TV;
 
-// ─── Player Definitions ───────────────────────────────────────────────
+const isConfiguredUrl = (url) =>
+  typeof url === 'string' &&
+  url.trim().length > 0 &&
+  url.trim() !== 'disabled' &&
+  /^https?:\/\//i.test(url.trim());
+
+const isValidPositiveId = (val) => /^\d+$/.test(String(val ?? '').trim());
+
+const getOriginSafe = (url) => {
+  if (!isConfiguredUrl(url)) return null;
+  try {
+    return new URL(url.trim()).origin;
+  } catch {
+    return null;
+  }
+};
+
+// Note: sandbox omitted on third-party stream embeds per explicit user choice (provider compatibility)
 
 export const PLAYERS = {
   alpha: {
     id: 'alpha',
     label: 'Server Alpha',
-    description: 'Fast & Reliable',
-    getUrl: (tmdbId, mediaType, season, episode) => {
-      if (mediaType === 'tv' && season && episode) {
-        return `${ALPHA_TV}/${tmdbId}/${season}/${episode}?color=FF0000&overlay=true&autoplayNextEpisode=true`;
+    description: 'Premium Quality',
+    origin: getOriginSafe(ALPHA_MOVIE) || getOriginSafe(ALPHA_TV),
+    getUrl: (tmdbId, mediaType, season, episode, options = {}) => {
+      if (!isValidPositiveId(tmdbId)) return null;
+      const base = mediaType === 'tv' ? ALPHA_TV : ALPHA_MOVIE;
+      if (!isConfiguredUrl(base)) return null;
+
+      let url;
+      if (mediaType === 'tv') {
+        if (!isValidPositiveId(season) || !isValidPositiveId(episode)) return null;
+        url = `${base.replace(/\/+$/, '')}/${tmdbId}/${season}/${episode}`;
+      } else {
+        url = `${base.replace(/\/+$/, '')}/${tmdbId}`;
       }
-      return `${ALPHA_MOVIE}/${tmdbId}?color=FF0000&overlay=true`;
+
+      let queryString = 'server=MbPly-[Multi-Lang]&sub=en&lang=hi';
+      if (options.one_server) {
+        queryString += '&one_server=true';
+      }
+      return `${url}?${queryString}`;
     },
   },
 
   beta: {
     id: 'beta',
     label: 'Server Beta',
-    description: 'Premium Quality',
-    getUrl: (tmdbId, mediaType, season, episode, options = {}) => {
-      let url;
-      if (mediaType === 'tv') {
-        if (!season || !episode) return null;
-        url = `${BETA_TV}/${tmdbId}/${season}/${episode}`;
-      } else {
-        url = `${BETA_MOVIE}/${tmdbId}`;
-      }
+    description: 'FHD · Fast',
+    origin: getOriginSafe(import.meta.env.VITE_PLAYER_BETA_ORIGIN) || getOriginSafe(BETA_MOVIE),
+    getUrl: (tmdbId, mediaType, season, episode, { autoplay = true, resumeTime = 0 } = {}) => {
+      if (!isValidPositiveId(tmdbId)) return null;
+      const isTv = mediaType === 'tv' && isValidPositiveId(season) && isValidPositiveId(episode);
+      const base = isTv ? BETA_TV : BETA_MOVIE;
+      if (!isConfiguredUrl(base)) return null;
 
-      let queryString = 'server=MbPly-[Multi-Lang]&sub=en&lang=hi';
-      
-      if (options.one_server) {
-        queryString += '&one_server=true';
-      }
+      const url = isTv
+        ? `${base.replace(/\/+$/, '')}/${tmdbId}/${season}/${episode}`
+        : `${base.replace(/\/+$/, '')}/${tmdbId}`;
 
-      return `${url}?${queryString}`;
+      const params = ['theme=e50914'];
+      if (autoplay) params.push('autoPlay=true');
+      if (resumeTime && Number(resumeTime) > 10) {
+        params.push(`startTime=${Math.floor(Number(resumeTime))}`);
+      }
+      return `${url}?${params.join('&')}`;
     },
   },
 
   gamma: {
     id: 'gamma',
     label: 'Server Gamma',
-    description: 'FHD · Fast',
-    getUrl: (tmdbId, mediaType, season, episode, { autoplay = true, resumeTime = 0 } = {}) => {
-      if (!tmdbId) return null;
-      let url;
-      if (mediaType === 'tv' && season && episode) {
-        url = `${GAMMA_TV}/${tmdbId}/${season}/${episode}`;
-      } else {
-        url = `${GAMMA_MOVIE}/${tmdbId}`;
-      }
-      const params = ['theme=e50914'];
-      if (autoplay) params.push('autoPlay=true');
-      if (resumeTime && resumeTime > 10) {
-        params.push(`startTime=${Math.floor(resumeTime)}`);
-      }
-      return `${url}?${params.join('&')}`;
-    },
-  },
-
-  delta: {
-    id: 'delta',
-    label: 'Server Delta',
     description: 'Standard · Fast',
+    origin: getOriginSafe(import.meta.env.VITE_PLAYER_GAMMA_ORIGIN) || getOriginSafe(GAMMA_MOVIE),
     getUrl: (tmdbId, mediaType, season, episode) => {
+      if (!isValidPositiveId(tmdbId)) return null;
       if (mediaType === 'tv') {
-        if (!season || !episode) {
-          console.warn('[Delta] TV requires season and episode');
-          return null;
-        }
-        return `${DELTA_TV}/${tmdbId}/${season}/${episode}`;
+        if (!isValidPositiveId(season) || !isValidPositiveId(episode)) return null;
+        if (!isConfiguredUrl(GAMMA_TV)) return null;
+        return `${GAMMA_TV.replace(/\/+$/, '')}/${tmdbId}/${season}/${episode}`;
       }
-      return `${DELTA_MOVIE}/${tmdbId}`;
+      if (!isConfiguredUrl(GAMMA_MOVIE)) return null;
+      return `${GAMMA_MOVIE.replace(/\/+$/, '')}/${tmdbId}`;
     },
   },
-
-  epsilon: {
-    id: 'epsilon',
-    label: 'Server Epsilon',
-    description: 'Alternative Source',
-    getUrl: (tmdbId, mediaType, season, episode) => {
-      if (mediaType === 'tv' && season && episode) {
-        return `${EPSILON_TV}/${tmdbId}/${season}/${episode}`;
-      }
-      return `${EPSILON_MOVIE}/${tmdbId}`;
-    },
-  },  
 
   otaku1: {
     id: 'otaku1',
@@ -130,17 +132,38 @@ export const PLAYERS = {
   },
 };
 
-// ─── Constants ────────────────────────────────────────────────────────
-
 export const PLAYER_LIST = Object.values(PLAYERS);
 
-// ─── Persistence ──────────────────────────────────────────────────────
+// One-time Track B migration for stored per-media selections
+function migrateSavedPlayers() {
+  try {
+    if (localStorage.getItem(STORAGE_VERSION_KEY) === STORAGE_VERSION) return;
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          const migrated = {};
+          for (const [k, v] of Object.entries(parsed)) {
+            if (LEGACY_PLAYER_MAP[v]) migrated[k] = LEGACY_PLAYER_MAP[v];
+            else if (PLAYERS[v]) migrated[k] = v;
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+        }
+      } catch {
+        const mapped = LEGACY_PLAYER_MAP[raw] || (PLAYERS[raw] ? raw : null);
+        if (mapped) localStorage.setItem(STORAGE_KEY, JSON.stringify({ __legacy: mapped }));
+        else localStorage.removeItem(STORAGE_KEY);
+      }
+    }
+    localStorage.setItem(STORAGE_VERSION_KEY, STORAGE_VERSION);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
-/**
- * Get the selected player for this media from localStorage.
- * Defaults to 'alpha' (Server Alpha) if no specific player is saved.
- */
 export function getSavedPlayer(tmdbId, mediaType) {
+  migrateSavedPlayers();
   if (mediaType === 'anime') {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -154,96 +177,86 @@ export function getSavedPlayer(tmdbId, mediaType) {
         }
       }
     } catch {
-      // ignore
+      // Ignore parse errors
     }
     return 'otaku1';
   }
 
   try {
+    const hasSeenPicker = localStorage.getItem(SERVER_PICKER_SEEN_KEY) === 'true';
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
         if (tmdbId && mediaType) {
           const key = `${mediaType}_${tmdbId}`;
-          if (parsed[key] && PLAYERS[parsed[key]]) {
+          if (parsed && parsed[key] && PLAYERS[parsed[key]]) {
             return parsed[key];
           }
         }
-        
-        // They have used the site before, but no specific server for this media.
-        // Use the global fallback (Alpha).
-        if (Object.keys(parsed).length > 0) {
+        if (parsed && Object.keys(parsed).length > 0) {
+          localStorage.setItem(SERVER_PICKER_SEEN_KEY, 'true');
           return 'alpha';
         }
-      } catch (e) {
-        // They have old string format data, meaning they are an existing user.
+      } catch {
+        localStorage.setItem(SERVER_PICKER_SEEN_KEY, 'true');
         return 'alpha';
       }
     }
+    if (hasSeenPicker) {
+      return 'alpha';
+    }
   } catch {
-    // localStorage may be unavailable (private browsing, etc.)
+    // Ignore storage errors
   }
-  
-  // Brand new user (or empty storage). Show the modal!
+
   return null;
 }
 
-/**
- * Save the selected player for this specific media to localStorage.
- */
 export function savePlayer(playerId, tmdbId, mediaType) {
   try {
-    if (PLAYERS[playerId]) {
-      let data = {};
-      const saved = localStorage.getItem(STORAGE_KEY);
-      
-      if (saved) {
-        try {
-          data = JSON.parse(saved);
-        } catch (e) {
-          // Old format was just a string, overwrite it.
-        }
+    if (!PLAYERS[playerId]) return;
+    let data = {};
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      try {
+        data = JSON.parse(saved) || {};
+      } catch {
+        data = {};
       }
-      
-      if (tmdbId && mediaType) {
-        const key = `${mediaType}_${tmdbId}`;
-        data[key] = playerId;
-      }
-      
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
+    if (tmdbId && mediaType) {
+      data[`${mediaType}_${tmdbId}`] = playerId;
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(SERVER_PICKER_SEEN_KEY, 'true');
+    localStorage.setItem(STORAGE_VERSION_KEY, STORAGE_VERSION);
   } catch {
-    // Silently fail if localStorage unavailable
+    // Ignore storage errors
   }
 }
 
-/**
- * Remove the saved player for this specific media from localStorage.
- */
 export function removeSavedPlayer(tmdbId, mediaType) {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      let data = JSON.parse(saved);
-      if (tmdbId && mediaType) {
-        const key = `${mediaType}_${tmdbId}`;
-        if (data[key]) {
-          delete data[key];
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-        }
-      }
+    if (!saved) return;
+    const data = JSON.parse(saved);
+    const key = `${mediaType}_${tmdbId}`;
+    if (data && data[key]) {
+      delete data[key];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
   } catch {
-    // Silently fail if localStorage unavailable
+    // Ignore storage errors
   }
 }
 
-/**
- * Build embed URL for the given player and content.
- * Falls back to alpha if invalid player ID.
- */
 export function getEmbedUrl(playerId, tmdbId, mediaType, season, episode, options = {}) {
-  const player = PLAYERS[playerId] || PLAYERS.alpha;
+  const player = PLAYERS[playerId];
+  if (!player) return null;
   return player.getUrl(tmdbId, mediaType, season, episode, options);
+}
+
+export function getPlayerOrigin(playerId) {
+  return PLAYERS[playerId]?.origin || null;
 }

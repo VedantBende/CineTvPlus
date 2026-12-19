@@ -1,123 +1,175 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { searchMulti } from '../utils/tmdbApi';
 import { searchAnime } from '../utils/otakuApi';
 import { useTheme } from '../context/ThemeContext';
 import MovieCard from '../components/media/MovieCard';
-
 import PageSkeleton, { GridCardSkeleton } from '../components/ui/PageSkeleton';
+import ErrorMessage from '../components/ui/ErrorMessage';
+import usePageMeta from '../hooks/usePageMeta';
 
 function SearchPage() {
+  usePageMeta('Search — CineTv+', { robots: 'noindex, nofollow' });
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const query = searchParams.get('q');
   const { isAnimeMode } = useTheme();
-  
+
+  const [localQuery, setLocalQuery] = useState(query || '');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
+  const reqIdRef = useRef(0);
 
-  // Infinite Scroll Observer setup
+  useEffect(() => {
+    setLocalQuery(query || '');
+  }, [query]);
+
   const observer = useRef();
-  const lastElementRef = useCallback(node => {
-    if (loading) return;
-    if (observer.current) observer.current.disconnect();
-    
-    observer.current = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting && hasMore) {
-        setPage(prevPage => prevPage + 1);
+  const lastElementRef = useCallback(
+    (node) => {
+      if (loading) return;
+      if (observer.current) observer.current.disconnect();
+
+      observer.current = new IntersectionObserver((entries) => {
+        if (entries[0].isIntersecting && hasMore) {
+          setPage((prevPage) => prevPage + 1);
+        }
+      });
+
+      if (node) observer.current.observe(node);
+    },
+    [loading, hasMore]
+  );
+
+  const performSearch = useCallback(
+    async (searchQuery, pageNum) => {
+      const reqId = ++reqIdRef.current;
+      try {
+        setLoading(true);
+        setError(null);
+        const data = isAnimeMode
+          ? await searchAnime(searchQuery, pageNum)
+          : await searchMulti(searchQuery, pageNum);
+
+        if (reqId !== reqIdRef.current) return;
+
+        if (pageNum === 1) {
+          setResults(data.results || []);
+        } else {
+          setResults((prev) => {
+            const existingKeys = new Set(prev.map((r) => `${r.tmdbId}-${r.type || 'anime'}`));
+            const freshResults = (data.results || []).filter(
+              (r) => !existingKeys.has(`${r.tmdbId}-${r.type || 'anime'}`)
+            );
+            if (freshResults.length === 0) {
+              setHasMore(false);
+              return prev;
+            }
+            return [...prev, ...freshResults];
+          });
+        }
+
+        setHasMore((data.page || 1) < (data.totalPages || 1));
+      } catch (err) {
+        if (reqId !== reqIdRef.current) return;
+        console.error('Search failed:', err);
+        setError(err.message || 'Search failed. Please try again.');
+        if (pageNum === 1) setResults([]);
+      } finally {
+        if (reqId === reqIdRef.current) {
+          setLoading(false);
+        }
       }
-    });
+    },
+    [isAnimeMode]
+  );
 
-    if (node) observer.current.observe(node);
-  }, [loading, hasMore]);
-
-  // Initial load or reset when query changes
   useEffect(() => {
     setResults([]);
     setPage(1);
     setHasMore(true);
+    setError(null);
     if (query && query.trim()) {
       performSearch(query, 1);
     }
-  }, [query]);
+  }, [query, isAnimeMode, performSearch]);
 
-  // Fetch more data when page changes (ignoring page 1 as it's handled above)
   useEffect(() => {
     if (page > 1 && query && query.trim()) {
       performSearch(query, page);
     }
-  }, [page]);
+  }, [page, query, performSearch]);
 
-  const performSearch = async (searchQuery, pageNum) => {
-    try {
-      setLoading(true);
-      const data = isAnimeMode ? await searchAnime(searchQuery, pageNum) : await searchMulti(searchQuery, pageNum);
-      
-      if (pageNum === 1) {
-        setResults(data.results);
-      } else {
-        // Filter out possible duplicates
-        setResults(prev => {
-          const existingIds = new Set(prev.map(r => r.tmdbId));
-          const freshResults = data.results.filter(r => !existingIds.has(r.tmdbId));
-          
-          if (freshResults.length === 0) {
-            setHasMore(false);
-            return prev;
-          }
-          
-          return [...prev, ...freshResults];
-        });
-      }
-
-      setHasMore(data.page < data.totalPages);
-    } catch (error) {
-      console.error('Search failed:', error);
-      if (pageNum === 1) setResults([]);
-    } finally {
-      setLoading(false);
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    if (localQuery.trim()) {
+      navigate(`/search?q=${encodeURIComponent(localQuery.trim())}`);
     }
   };
 
   return (
-    <div className="min-h-screen pt-14 sm:pt-16 md:pt-20 bg-white dark:bg-netflix-black transition-colors duration-300">
-      <div className="container-custom py-8 sm:py-10 md:py-12">
-        {/* Search Header */}
-        <div className="mb-8 sm:mb-10">
-          {query ? (
-            <>
-              <h1 className="text-gray-900 dark:text-white text-2xl sm:text-3xl md:text-4xl font-bold mb-2 transition-colors">
-                Search results
+    <div className="min-h-screen bg-bone dark:bg-obsidian transition-colors duration-200">
+      <div className="container-custom py-5 sm:py-7 lg:py-8 space-y-6 sm:space-y-8">
+        {/* Editorial Search Header */}
+        <div className="bg-paper dark:bg-charcoal rounded-2xl p-5 sm:p-6 border border-ink/10 dark:border-white/10 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <p className="font-cursive text-2xl text-terracotta dark:text-[#E56347] leading-none mb-1">
+                {isAnimeMode ? 'Anime Archive' : 'Catalog Index'}
+              </p>
+              <h1 className="font-display font-extrabold text-2xl sm:text-3xl uppercase tracking-tight text-ink dark:text-paper">
+                {query ? 'Search Results' : 'Explore Search'}
               </h1>
-              <div className="flex items-center gap-3 mt-3">
-                <h2 className="text-gray-600 dark:text-gray-300 text-base sm:text-lg md:text-xl transition-colors">
-                  Showing matches for <span className="text-accent-red font-semibold transition-colors">"{query}"</span>
-                </h2>
-                {results.length > 0 && (
-                  <span className="bg-accent-red/10 text-accent-red text-xs sm:text-sm font-semibold px-3 py-1 rounded-full">
-                    {/* Displaying actual count loaded so far */}
-                    {results.length} {results.length === 1 ? 'Result' : 'Results'} Loaded
-                  </span>
-                )}
-              </div>
-            </>
-          ) : (
-            <h1 className="text-gray-900 dark:text-white text-2xl sm:text-3xl md:text-4xl font-bold transition-colors">
-              Search
-            </h1>
-          )}
+              {query && (
+                <div className="flex flex-wrap items-center gap-2.5 mt-2">
+                  <p className="font-serif italic text-base text-ink/70 dark:text-white/70">
+                    Matches for <span className="text-terracotta dark:text-[#E56347] font-semibold">"{query}"</span>
+                  </p>
+                  {results.length > 0 && (
+                    <span className="font-mono text-[11px] uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-bone dark:bg-obsidian border border-ink/10 dark:border-white/10 text-ink/75 dark:text-white/75">
+                      {results.length} {results.length === 1 ? 'Result' : 'Results'}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleSearchSubmit} className="flex items-center gap-2 w-full sm:w-80">
+              <input
+                type="text"
+                value={localQuery}
+                onChange={(e) => setLocalQuery(e.target.value)}
+                placeholder={isAnimeMode ? 'Search anime...' : 'Search movies or shows...'}
+                aria-label={isAnimeMode ? 'Search anime' : 'Search movies or TV shows'}
+                className="flex-1 min-w-0 h-10 rounded-full bg-bone dark:bg-obsidian border border-ink/15 dark:border-white/15 px-4 text-sm text-ink dark:text-paper placeholder-ink/45 dark:placeholder-white/40 focus:border-terracotta"
+              />
+              <button
+                type="submit"
+                className="h-10 px-5 rounded-full btn-liquid-primary font-display font-bold text-xs uppercase tracking-wider cursor-pointer shrink-0"
+              >
+                Search
+              </button>
+            </form>
+          </div>
         </div>
 
-        {/* First Load Spinner */}
+        {/* Results / States */}
         {loading && page === 1 ? (
           <PageSkeleton type="grid" />
+        ) : error ? (
+          <ErrorMessage
+            message={error}
+            onRetry={() => query && performSearch(query, 1)}
+          />
         ) : results.length > 0 ? (
           <>
-            <div className="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-4 md:gap-5 lg:gap-6">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(8rem,1fr))] xs:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-2.5 sm:gap-3.5 md:gap-4">
               {results.map((item) => (
                 <MovieCard
-                  key={item.tmdbId}
+                  key={`${item.tmdbId}-${item.type || 'anime'}`}
                   title={item.title}
                   poster={item.url}
                   rating={item.rating}
@@ -128,7 +180,6 @@ function SearchPage() {
                   format={item.format}
                 />
               ))}
-              {/* Infinite Scroll Loader appended inside grid */}
               {loading && (
                 <>
                   <GridCardSkeleton />
@@ -140,35 +191,38 @@ function SearchPage() {
                 </>
               )}
             </div>
-            
-            {/* Infinite Scroll Target (invisible trigger) */}
+
             {hasMore ? (
-              <div ref={lastElementRef} className="w-full h-10 mt-4"></div>
+              <div ref={lastElementRef} className="w-full h-10 mt-4" />
             ) : (
-              <div className="w-full text-center text-gray-400 py-8 mt-4 text-sm sm:text-base">
+              <div className="w-full text-center font-mono text-xs uppercase tracking-wider text-ink/45 dark:text-white/45 py-8">
                 End of results
               </div>
             )}
           </>
         ) : query ? (
-          <div className="text-center py-16 sm:py-20">
-            <div className="w-20 h-20 sm:w-24 sm:h-24 mx-auto mb-6 rounded-full bg-gray-100 dark:bg-gray-800/50 flex items-center justify-center transition-colors">
-              <svg className="w-10 h-10 sm:w-12 sm:h-12 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          <div className="bg-paper dark:bg-charcoal border border-dashed border-ink/15 dark:border-white/15 rounded-2xl text-center py-16 px-4 animate-card">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-bone dark:bg-obsidian border border-ink/10 dark:border-white/10 flex items-center justify-center">
+              <svg className="w-8 h-8 text-ink/40 dark:text-white/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </div>
-            <h2 className="text-gray-900 dark:text-white text-xl sm:text-2xl font-semibold mb-2 transition-colors">No results found</h2>
-            <p className="text-gray-600 dark:text-gray-400 text-sm sm:text-base transition-colors">Try searching with different keywords</p>
+            <h2 className="font-display font-bold text-xl uppercase text-ink dark:text-paper mb-1.5">No Results Found</h2>
+            <p className="font-serif italic text-base text-ink/65 dark:text-white/65">
+              Try searching with different keywords or switch between CineTv+ and AniTv+ mode.
+            </p>
           </div>
         ) : (
-          <div className="text-center py-16 sm:py-20">
-            <div className="w-20 h-20 sm:w-24 sm:h-24 mx-auto mb-6 rounded-full bg-gray-100 dark:bg-gray-800/50 flex items-center justify-center transition-colors">
-              <svg className="w-10 h-10 sm:w-12 sm:h-12 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          <div className="bg-paper dark:bg-charcoal border border-dashed border-ink/15 dark:border-white/15 rounded-2xl text-center py-16 px-4 animate-card">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-bone dark:bg-obsidian border border-ink/10 dark:border-white/10 flex items-center justify-center">
+              <svg className="w-8 h-8 text-terracotta" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </div>
-            <h2 className="text-gray-900 dark:text-white text-xl sm:text-2xl font-semibold mb-2 transition-colors">Start searching</h2>
-            <p className="text-gray-600 dark:text-gray-400 text-sm sm:text-base transition-colors">Enter a movie or TV show name to search</p>
+            <h2 className="font-display font-bold text-xl uppercase text-ink dark:text-paper mb-1.5">Start Searching</h2>
+            <p className="font-serif italic text-base text-ink/65 dark:text-white/65">
+              Enter a movie, TV series, or anime title above.
+            </p>
           </div>
         )}
       </div>

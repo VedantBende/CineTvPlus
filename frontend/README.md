@@ -6,11 +6,11 @@ This directory contains the user-facing React application for **CineTv+**, built
 
 ## 🛠️ Tech Stack & Key Libraries
 
-- **Framework**: React 18 powered by **Vite** for blazing fast HMR and optimized production builds.
+- **Framework**: React 19 powered by **Vite** for fast HMR and optimized production builds.
 - **Styling**: **Tailwind CSS** for strictly utility-first, responsive, and highly customizable UI design (including robust Light/Dark mode support).
 - **State Management**: **Zustand** for lightweight, boilerplate-free global state (Auth state, Media browsing state).
 - **Authentication**: **@clerk/clerk-react** for secure, drop-in user management, social logins, and JWT session handling.
-- **Routing**: **React Router DOM** (v6) for seamless client-side navigation.
+- **Routing**: **React Router DOM** (v7) for seamless client-side navigation.
 - **Network Requests**: Native `fetch` API structured intuitively via utility singletons.
 
 ---
@@ -28,7 +28,7 @@ A dedicated admin route protected by Role-Based Access Control (RBAC). It featur
 
 ### 4. Advanced Interactive Video Player
 Powered by scalable architecture, the Video Player integrates proxy abstractions securely handling dynamic stream structures:
-- **Multi-Server UI**: Users pick and freely toggle between multiple abstracted servers (Alpha, Beta, Gamma, Delta, Epsilon) safely storing their preference for fallback streaming capability.
+- **Multi-Server UI**: Users pick and freely toggle between multiple abstracted servers (Alpha, Beta, Gamma) safely storing their preference for fallback streaming capability.
 - **TV Controls & URL Sync**: Features intuitive Season & Episode modal selectors natively modifying query parameters synchronously so deep-linking TV shows simply works.
 
 ### 5. Seamless Onboarding & States
@@ -48,14 +48,8 @@ A dynamic `ContinueWatching` component that fetches user's watch history seamles
 
 ### 9. AniTv+ Mode & Video Transitions
 - **AniTv+ Mode**: A dedicated mode for Anime content, completely powered by the robust AniList GraphQL API.
-- **Video Transitions**: Toggling between CineTv+ and AniTv+ modes triggers a stunning, full-screen video animation tailored for desktop and mobile orientations.
-- **Zero-Wait Mode Swapping**: While the transition video plays, the application intelligently fetches and renders the new mode's data completely hidden in the background, resulting in a perfect 0-loading-screen switch.
-
-### 10. Live TV Experience
-A dedicated offering of 1,000+ live television channels globally. 
-- **Virtualized Rendering**: Implements infinite scrolling and DOM virtualization to render thousands of channels with zero lag.
-- **State Persistence**: Heavily utilizes Zustand (`mediaStore`) to cache the entire channel catalog, ensuring instant load times when navigating back and forth.
-- **Native Embedded Player**: Bypasses complex DRM/ClearKey issues by seamlessly wrapping the provider's native iframe, enhanced with a custom, theme-aware UI overlay.
+- **Video Transitions**: Toggling between CineTv+ and AniTv+ modes triggers a full-screen video transition with automatic muted/error/timeout fallback.
+- **Zero-Wait Mode Swapping**: While the transition video plays, the application swaps and renders the new mode's data cleanly in the background.
 
 ---
 
@@ -78,25 +72,20 @@ VITE_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
 # Backend API Resolution (Use /api to leverage Vite's local proxy)
 VITE_API_URL=/api
 
-# TMDB Configuration (used for movie/TV metadata)
-VITE_TMDB_API_KEY=your_tmdb_api_key
+# TMDB Configuration (image base URLs only; API key stays strictly on backend)
 VITE_TMDB_BASE_URL=https://api.themoviedb.org/3
 VITE_TMDB_IMAGE_BASE_URL=https://image.tmdb.org/t/p/w500
-VITE_TMDB_BACKDROP_BASE_URL=https://image.tmdb.org/t/p/original
+VITE_TMDB_BACKDROP_BASE_URL=https://image.tmdb.org/t/p/w1280
 
 # Video Playback Proxy URLs (Intentional Obfuscation abstractions)
 VITE_PLAYER_ALPHA_MOVIE=disabled
 VITE_PLAYER_ALPHA_TV=disabled
 VITE_PLAYER_BETA_MOVIE=disabled
 VITE_PLAYER_BETA_TV=disabled
+VITE_PLAYER_BETA_ORIGIN=disabled
 VITE_PLAYER_GAMMA_MOVIE=disabled
 VITE_PLAYER_GAMMA_TV=disabled
 VITE_PLAYER_GAMMA_ORIGIN=disabled
-VITE_PLAYER_DELTA_MOVIE=disabled
-VITE_PLAYER_DELTA_TV=disabled
-VITE_PLAYER_EPSILON_MOVIE=disabled
-VITE_PLAYER_EPSILON_TV=disabled
-VITE_PLAYER_DELTA_ORIGIN=disabled
 
 # TMDB Cast Image
 VITE_TMDB_CAST_IMAGE_BASE_URL=https://image.tmdb.org/t/p/w185
@@ -109,9 +98,6 @@ VITE_TRANSITION_VIDEO_MOBILE_TO_STANDARD=your_mobile_video_url
 
 # Otaku Link
 VITE_OTAKU_LIST_URL=your_link
-
-# Live TV API
-VITE_LIVETV_API_URL=your_link
 ```
 
 3. **Start the Development Server**:

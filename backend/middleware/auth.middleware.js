@@ -1,42 +1,46 @@
 import { ClerkExpressRequireAuth } from '@clerk/clerk-sdk-node';
 import User from '../models/User.js';
+import logger from '../utils/logger.js';
 
-// 1. Verify Clerk Token
+// 1. Verify Clerk JWT cryptographically (adapter isolates SDK for clean @clerk/express swap)
 export const requireAuth = (req, res, next) => {
-  console.log(`🔒 Auth middleware: Verifying token for ${req.path}...`);
   return ClerkExpressRequireAuth()(req, res, (err) => {
     if (err) {
-      console.error('❌ Clerk Auth Error:', err);
+      logger.warn('Clerk authentication failed', {
+        path: req.path,
+        status: err.status || err.statusCode || 401,
+      });
+      err.status = err.status || err.statusCode || 401;
       return next(err);
     }
-    console.log('✅ Clerk Auth Success for:', req.auth?.userId);
+    if (!req.auth?.userId) {
+      return res.status(401).json({ error: 'Unauthorized' });
+    }
     next();
   });
 };
 
-// 2. Fetch User from MongoDB
+// 2. Load corresponding MongoDB user record
 export const requireMongoUser = async (req, res, next) => {
   try {
-    if (!req.auth || !req.auth.userId) {
+    if (!req.auth?.userId) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
     const user = await User.findOne({ clerkUserId: req.auth.userId });
-    
     if (!user) {
-      return res.status(404).json({ error: 'User not found in MongoDB. Please log out and back in.' });
+      return res.status(404).json({ error: 'User not found. Please sign out and back in.' });
     }
 
-    // Attach user to request
     req.user = user;
     next();
   } catch (error) {
-    console.error('Auth middleware error:', error);
+    logger.error('Mongo user lookup failed', { error: error.message });
     res.status(500).json({ error: 'Internal server error' });
   }
 };
 
-// 3. Admin Authorization
+// 3. Admin Role Guard
 export const requireAdmin = (req, res, next) => {
   if (!req.user || req.user.role !== 'admin') {
     return res.status(403).json({ error: 'Admin access required' });
@@ -44,23 +48,28 @@ export const requireAdmin = (req, res, next) => {
   next();
 };
 
-// 4. Approved Authorization (blocks pending/rejected users from accessing data)
+// 4. Approved Account Guard (with exact timestamp expiry check)
 export const requireApproved = (req, res, next) => {
   if (!req.user) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   if (req.user.role === 'admin') {
-     return next(); // Admins always have access
+    return next();
   }
   if (req.user.status !== 'approved') {
-    return res.status(403).json({ error: `Access denied. Status: ${req.user.status}`, status: req.user.status });
+    return res.status(403).json({
+      error: `Access denied. Status: ${req.user.status}`,
+      status: req.user.status,
+    });
   }
 
-  // Real-time exact timestamp expiry block
   if (!req.user.isPermanent && req.user.expiresAt && new Date(req.user.expiresAt) < new Date()) {
-    // Override the response status to pretend they are revoked, even if the cron job hasn't run yet
-    return res.status(403).json({ error: 'Access expired', status: 'revoked', revokedReason: 'auto-expired' });
+    return res.status(403).json({
+      error: 'Access expired',
+      status: 'revoked',
+      revokedReason: 'auto-expired',
+    });
   }
-  
+
   next();
 };

@@ -1,45 +1,35 @@
-import { useLocation, useOutlet, Navigate } from 'react-router-dom';
-import { Suspense, useState, useEffect } from 'react';
+import { useLocation, useOutlet } from 'react-router-dom';
+import { Suspense } from 'react';
 import Navbar from '../components/common/Navbar';
 import Footer from '../components/common/Footer';
 import AccessBlocker from '../components/common/AccessBlocker';
 import PageSkeleton from '../components/ui/PageSkeleton';
-import { useTheme } from '../context/ThemeContext';
-
 
 function MainLayout() {
   const location = useLocation();
   const currentOutlet = useOutlet();
-  const { isAnimeMode } = useTheme();
-  const [backgroundOutlet, setBackgroundOutlet] = useState(null);
-
   const isSettings = location.pathname.includes('/settings');
-  const skeletonType = location.pathname.includes('/live-tv') ? 'livetv' : 'home';
-
-  useEffect(() => {
-    if (!isSettings) {
-      setBackgroundOutlet(currentOutlet);
-    }
-  }, [location.pathname, currentOutlet, isSettings]);
 
   return (
-    <div className="min-h-screen bg-netflix-black flex flex-col">
+    <div className="min-h-screen w-full overflow-x-clip flex flex-col bg-bone dark:bg-obsidian text-ink dark:text-paper transition-colors duration-200">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[200] focus:px-4 focus:py-2 focus:rounded-full focus:bg-terracotta focus:text-paper focus:font-mono focus:text-xs focus:font-bold"
+      >
+        Skip to main content
+      </a>
       <Navbar />
       <AccessBlocker>
-        <main className="flex-1">
-          {isAnimeMode && location.pathname.startsWith('/live-tv') ? (
-            <Navigate to="/" replace />
-          ) : (
-            <Suspense fallback={<PageSkeleton type={skeletonType} />}>
-              {/* Position 1: The main route (WatchPage/HomePage). Wrapped in a div so it doesn't unmount when display changes. */}
-              <div style={{ display: isSettings ? 'none' : 'block' }}>
-                {isSettings ? backgroundOutlet : currentOutlet}
-              </div>
-              
-              {/* Position 2: The Settings page. Renders normally within <main> so Navbar remains visible above it. */}
-              {isSettings ? currentOutlet : null}
-            </Suspense>
-          )}
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 flex flex-col min-w-0 pt-14 sm:pt-16 md:pt-[72px] outline-none"
+        >
+          <Suspense fallback={<PageSkeleton type="home" />}>
+            <div className="flex-1 flex flex-col" key={isSettings ? 'settings' : 'main'}>
+              {currentOutlet}
+            </div>
+          </Suspense>
         </main>
       </AccessBlocker>
       <Footer />

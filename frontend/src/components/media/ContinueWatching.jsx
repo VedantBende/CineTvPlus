@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
-import { fetchContinueWatchingList, removeItem, touchItem } from '../../utils/continueWatchingStore';
+import { fetchContinueWatchingList, removeItem, touchItem, CONTINUE_WATCHING_UPDATED_EVENT } from '../../utils/continueWatchingStore';
 import { removeSavedPlayer } from '../../utils/playerConfig';
 import { useTheme } from '../../context/ThemeContext';
 import ContentRow from './ContentRow';
@@ -13,19 +13,23 @@ function ContinueWatching({ filterType }) {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const location = useLocation();
-  const { getToken, isSignedIn } = useAuth();
+  const { getToken, isSignedIn, isLoaded } = useAuth();
   const { isAnimeMode } = useTheme();
   // Tracks the id of the item just clicked so we can promote it on re-fetch
   const lastClickedIdRef = useRef(null);
 
-  // Fetch from DB on mount and after every navigation (including returning from /watch)
+  // Fetch from DB on mount, after every navigation (including returning from /watch),
+  // and whenever an async Continue Watching save/clear finishes.
   useEffect(() => {
     let cancelled = false;
 
     const loadItems = async () => {
+      if (!isLoaded) return;
+
       if (!isSignedIn) {
         if (!cancelled) {
           setItems([]);
+          setIsVisible(false);
           setLoading(false);
         }
         return;
@@ -33,7 +37,6 @@ function ContinueWatching({ filterType }) {
 
       const list = await fetchContinueWatchingList(getToken, isAnimeMode);
       if (!cancelled) {
-        
         let filteredList = list;
         if (filterType === 'movie') {
           filteredList = list.filter(item => isAnimeMode ? !item.season : item.mediaType === 'movie');
@@ -58,8 +61,16 @@ function ContinueWatching({ filterType }) {
 
     loadItems();
 
-    return () => { cancelled = true; };
-  }, [location.pathname, isSignedIn, getToken, isAnimeMode, filterType]);
+    const handleUpdated = () => {
+      if (!cancelled) loadItems();
+    };
+    window.addEventListener(CONTINUE_WATCHING_UPDATED_EVENT, handleUpdated);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(CONTINUE_WATCHING_UPDATED_EVENT, handleUpdated);
+    };
+  }, [location.pathname, isLoaded, isSignedIn, getToken, isAnimeMode, filterType]);
 
   // Optimistic remove with revert on failure
   const handleRemove = useCallback(async (id) => {
@@ -139,12 +150,13 @@ function ContinueWatching({ filterType }) {
         {items.map((item) => (
           <div
             key={item.mediaId}
-            className="flex-shrink-0 snap-start w-[75vw] xs:w-[60vw] sm:w-[45vw] md:w-[32vw] lg:w-[26vw] xl:w-[22vw] transition-transform duration-300 ease-out"
+            className="flex-shrink-0 snap-start w-56 xs:w-64 sm:w-72 md:w-80 transition-transform duration-200 ease-out"
           >
             <ContinueWatchingCard
               mediaId={item.mediaId}
               title={item.title}
-              backdrop={item.backdropPath || item.posterPath}
+              poster={item.posterPath}
+              backdrop={item.backdropPath}
               type={item.mediaType}
               season={item.season}
               episode={item.episode}

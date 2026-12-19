@@ -1,78 +1,103 @@
 import { PLAYER_LIST } from '../../utils/playerConfig';
 import { useTheme } from '../../context/ThemeContext';
+import { LiquidGlassPill } from '../ui/LiquidTabs';
+import useLiquidPill from '../../hooks/useLiquidPill';
 
 function PlayerSelector({ selectedPlayer, onSelect, animate = false }) {
   const { isAnimeMode } = useTheme();
-  
-  // Filter out Anime Server if not in Anime Mode
-  const availablePlayers = PLAYER_LIST.filter(player => {
+
+  const availablePlayers = PLAYER_LIST.filter((player) => {
     const isOtakuServer = ['otaku1', 'otaku2', 'otaku3'].includes(player.id);
     if (isAnimeMode) return isOtakuServer;
     return !isOtakuServer;
   });
 
+  const { containerRef, setItemRef, pillState } = useLiquidPill(selectedPlayer, [
+    isAnimeMode,
+    availablePlayers.length,
+  ]);
+
+  const mobileRowOne = availablePlayers.slice(0, 3);
+  const mobileRowTwo = availablePlayers.slice(3);
+
+  const renderMobileButton = (player) => {
+    const isActive = selectedPlayer === player.id;
+    return (
+      <button
+        key={player.id}
+        type="button"
+        onClick={() => onSelect(player.id)}
+        className={`h-8 px-2 min-[360px]:px-2.5 xs:px-3.5 rounded-full font-mono text-[9.5px] min-[360px]:text-[10.5px] xs:text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1 xs:gap-1.5 whitespace-nowrap shrink-0 ${
+          isActive
+            ? 'btn-liquid-primary'
+            : 'btn-liquid-glass text-ink/80 dark:text-white/80'
+        }`}
+        title={`Switch to ${player.label}`}
+        aria-label={`Switch to ${player.label}`}
+        aria-pressed={isActive}
+      >
+        {isActive && (
+          <span className="inline-block w-1.5 h-1.5 bg-emerald-300 rounded-full shrink-0" />
+        )}
+        <span>{player.label}</span>
+      </button>
+    );
+  };
+
   return (
     <div
-      className={`
-        flex items-center justify-center gap-1.5 sm:gap-2 mt-3 sm:mt-4 flex-wrap px-1
-        transition-all duration-500 ease-out
-        ${animate
-          ? 'animate-slide-fade-in'
-          : 'opacity-100'
-        }
-      `}
-      style={animate ? {} : undefined}
+      className={`w-full flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-2.5 sm:mt-1 ${
+        animate ? 'animate-card' : ''
+      }`}
     >
-      {/* Server label */}
-      <span className="text-gray-500 text-[0.65rem] sm:text-xs font-medium mr-1 hidden sm:inline">
-        Server:
+      <span className="font-mono text-[10px] uppercase tracking-widest text-ink/50 dark:text-white/50 hidden md:inline shrink-0">
+        Server
       </span>
 
-      {availablePlayers.map((player) => {
-        const isActive = selectedPlayer === player.id;
+      {/* Mobile: Separate Centered Pill Buttons (3 on row 1, 2 on row 2) */}
+      <div className="sm:hidden flex flex-col items-center gap-2 w-full">
+        <div className="flex items-center justify-center gap-1 min-[360px]:gap-1.5 xs:gap-2 w-full">
+          {mobileRowOne.map(renderMobileButton)}
+        </div>
+        {mobileRowTwo.length > 0 && (
+          <div className="flex items-center justify-center gap-1 min-[360px]:gap-1.5 xs:gap-2 w-full">
+            {mobileRowTwo.map(renderMobileButton)}
+          </div>
+        )}
+      </div>
 
-        return (
-          <button
-            key={player.id}
-            onClick={() => onSelect(player.id)}
-            className={`
-              relative px-3 py-1.5 sm:px-4 sm:py-2 rounded-md text-xs sm:text-sm font-medium
-              transition-all duration-200 ease-out
-              focus:outline-none
-              ${isActive
-                ? 'bg-red-600 text-white shadow-lg shadow-red-600/30 scale-[1.02]'
-                : 'bg-gray-800 bg-opacity-80 text-gray-300 hover:bg-gray-700 hover:text-white'
-              }
-            `}
-            title={`Switch to ${player.label}`}
-            aria-label={`Switch to ${player.label}`}
-            aria-pressed={isActive}
-          >
-            {/* Active indicator dot */}
-            {isActive && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-            )}
-            {player.label}
-          </button>
-        );
-      })}
+      {/* Tablet / Desktop: Centered Liquid Glass Segmented Track */}
+      <div
+        ref={containerRef}
+        className="hidden sm:inline-flex items-center justify-center gap-1 p-1 rounded-full liquid-glass-track"
+      >
+        <LiquidGlassPill pillState={pillState} className="rounded-full" />
+        {availablePlayers.map((player) => {
+          const isActive = selectedPlayer === player.id;
 
-      {/* Inline keyframes for slide-fade-in animation */}
-      <style>{`
-        @keyframes slideFadeIn {
-          from {
-            opacity: 0;
-            transform: translateY(12px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-        .animate-slide-fade-in {
-          animation: slideFadeIn 0.45s ease-out forwards;
-        }
-      `}</style>
+          return (
+            <button
+              key={player.id}
+              ref={setItemRef(player.id)}
+              type="button"
+              onClick={() => onSelect(player.id)}
+              className={`relative z-10 h-8 px-3.5 lg:px-4 rounded-full font-mono text-xs font-semibold transition-colors duration-200 cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                isActive
+                  ? 'text-paper dark:text-white'
+                  : 'text-ink/75 dark:text-white/75 hover:text-ink dark:hover:text-white'
+              }`}
+              title={`Switch to ${player.label}`}
+              aria-label={`Switch to ${player.label}`}
+              aria-pressed={isActive}
+            >
+              {isActive && (
+                <span className="inline-block w-1.5 h-1.5 bg-emerald-300 rounded-full shrink-0" />
+              )}
+              <span>{player.label}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

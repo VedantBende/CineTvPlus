@@ -1,23 +1,56 @@
+import { useEffect, useRef, useState } from 'react';
 import { useUser } from '@clerk/clerk-react';
 import { Navigate } from 'react-router-dom';
+import useNetworkStatus from '../../hooks/useNetworkStatus';
+import PageSkeleton from '../ui/PageSkeleton';
+import OfflineCard from '../ui/OfflineCard';
 
 const PublicGate = ({ children }) => {
   const { isLoaded, isSignedIn } = useUser();
-  const hasVisited = localStorage.getItem('hasVisited');
+  const isOnline = useNetworkStatus();
+  const [clerkTimedOut, setClerkTimedOut] = useState(false);
+  const wentOfflineWhileLoadingRef = useRef(false);
 
-  if (!isLoaded) return null;
+  useEffect(() => {
+    if (!isLoaded && !isOnline) {
+      wentOfflineWhileLoadingRef.current = true;
+    }
+    if (!isLoaded && isOnline && wentOfflineWhileLoadingRef.current) {
+      const timer = setTimeout(() => window.location.reload(), 600);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [isLoaded, isOnline]);
 
-  // If already signed in, go to home
+  useEffect(() => {
+    if (isLoaded) return undefined;
+    const timer = setTimeout(() => setClerkTimedOut(true), 12000);
+    return () => clearTimeout(timer);
+  }, [isLoaded]);
+
+  if (!isLoaded) {
+    if (!isOnline) {
+      return <OfflineCard fullScreen onRetry={() => window.location.reload()} />;
+    }
+    if (clerkTimedOut) {
+      return (
+        <OfflineCard
+          fullScreen
+          title="Connection Taking Longer"
+          message="We are having trouble reaching the authentication service. Check your internet connection or try again."
+          onRetry={() => window.location.reload()}
+        />
+      );
+    }
+    return <PageSkeleton type="home" />;
+  }
+
+  // If already signed in, route straight into the catalog
   if (isSignedIn) {
     return <Navigate to="/" replace />;
   }
 
-  // If not visited yet, show the gate
-  if (!hasVisited) {
-    return <Navigate to="/welcome" replace />;
-  }
-
-  // Otherwise, show the login/register page
+  // Allow direct navigation to /login and /register without forcing /welcome detour
   return children;
 };
 
